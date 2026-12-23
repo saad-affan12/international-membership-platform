@@ -8,35 +8,40 @@ import {
   Bell,
   Coins,
   FileCheck2,
+  Globe2,
   History,
   Home,
+  Languages,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
   Menu,
+  Search,
   Send,
   UserCircle2,
   Wallet,
   X,
 } from "lucide-react";
 import { BrandMark } from "@/components/layout/navbar";
+import { openCommandSpotlight } from "@/components/layout/command-spotlight";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CurrencyFlagIcon } from "@/components/ui/flag-icons";
 import { DISPLAY_CURRENCY_LIST, type DisplayCurrency } from "@/data/currencies";
+import { DEMO_TIMEZONE_OPTIONS } from "@/data/i18n";
 import { useDemoPlatform } from "@/context/prototype-state";
 import { cn } from "@/lib/utils";
 
 const USER_NAV_ITEMS = [
-  { href: "/dashboard", label: "User Dashboard", icon: LayoutDashboard },
-  { href: "/wallet", label: "My Wallet", icon: Wallet },
-  { href: "/send", label: "Send Money", icon: Send },
-  { href: "/transactions", label: "Transaction History", icon: History },
-  { href: "/crypto", label: "Cryptocurrency", icon: Coins },
-  { href: "/kyc", label: "Account Verification (KYC)", icon: FileCheck2 },
-  { href: "/profile", label: "My Profile", icon: UserCircle2 },
-  { href: "/notifications", label: "Notifications", icon: Bell },
-  { href: "/support", label: "Help & Support", icon: LifeBuoy },
+  { href: "/dashboard", key: "navUserDashboard" as const, icon: LayoutDashboard },
+  { href: "/wallet", key: "navMyWallet" as const, icon: Wallet },
+  { href: "/send", key: "navSendMoney" as const, icon: Send },
+  { href: "/transactions", key: "navTransactions" as const, icon: History },
+  { href: "/crypto", key: "navCrypto" as const, icon: Coins },
+  { href: "/kyc", key: "navKyc" as const, icon: FileCheck2 },
+  { href: "/profile", key: "navProfile" as const, icon: UserCircle2 },
+  { href: "/notifications", key: "navNotifications" as const, icon: Bell },
+  { href: "/support", key: "navSupport" as const, icon: LifeBuoy },
 ];
 
 function UserNavContent({
@@ -58,6 +63,7 @@ function UserNavContent({
   onNavigate: () => void;
   onLogout: () => void;
 }) {
+  const { i18n } = useDemoPlatform();
   return (
     <div className="flex h-full flex-col justify-between p-4">
       <div className="space-y-6">
@@ -93,7 +99,7 @@ function UserNavContent({
                 )}
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate">{i18n[item.key]}</span>
                 </span>
                 {showUnread && (
                   <span
@@ -166,15 +172,24 @@ export function UserPortalShell({
   const {
     displayCurrency,
     setDisplayCurrency,
+    language,
+    setLanguage,
+    timezone,
+    setTimezone,
+    i18n,
+    formatTimestamp,
     currentUser,
     currentWallet,
+    currentNotifications,
     unreadNotificationCount,
+    markNotificationsRead,
     snapshot,
     logoutUser,
   } = useDemoPlatform();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -209,28 +224,67 @@ export function UserPortalShell({
         {/* Top Customer Utility Header */}
         <header className="sticky top-0 z-30 border-b border-[#e2e8f0] bg-white/90 backdrop-blur-md">
           <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <button
                 type="button"
                 aria-label="Open User Navigation"
                 onClick={() => setMobileOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#0a2540] lg:hidden cursor-pointer"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#0a2540] lg:hidden cursor-pointer shrink-0"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748b]">
+              <button
+                type="button"
+                onClick={openCommandSpotlight}
+                className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-3 py-1.5 text-xs text-[#64748b] hover:border-[#0066ff] hover:text-[#0a2540] cursor-pointer"
+              >
+                <Search className="h-3.5 w-3.5 text-[#0066ff]" />
+                <span>Quick Jump &amp; FX...</span>
+                <kbd className="rounded border border-[#e2e8f0] bg-white px-1 font-mono text-[10px]">
+                  ⌘K
+                </kbd>
+              </button>
+              <div className="hidden xl:flex items-center gap-2 text-xs text-[#64748b]">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span>Customer Portal · Local Demo Persistence Active</span>
+                <span>{i18n.portalBannerLabel}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2.5 py-1.5 text-xs">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              {/* Bilingual EN / AR Toggle */}
+              <button
+                type="button"
+                onClick={() => void setLanguage(language === "en" ? "ar" : "en")}
+                title="Switch Language (English / العربية RTL)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2.5 py-1.5 text-xs font-bold text-[#0a2540] hover:border-[#0066ff] cursor-pointer"
+              >
+                <Languages className="h-3.5 w-3.5 text-[#0066ff]" />
+                <span>{language === "en" ? "EN" : "AR"}</span>
+              </button>
+
+              {/* Timezone Selector */}
+              <div className="hidden md:flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2 py-1.5 text-xs">
+                <Globe2 className="h-3.5 w-3.5 text-[#0066ff]" />
+                <select
+                  aria-label="Timezone"
+                  value={timezone}
+                  onChange={(e) => void setTimezone(e.target.value)}
+                  className="bg-transparent font-medium text-[#0a2540] focus:outline-none cursor-pointer"
+                >
+                  {DEMO_TIMEZONE_OPTIONS.map((tz) => (
+                    <option key={tz.id} value={tz.id}>
+                      {tz.shortLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Display Currency Selector */}
+              <div className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2.5 py-1.5 text-xs">
                 <CurrencyFlagIcon
                   currency={displayCurrency}
                   className="h-3.5 w-4.5"
                 />
-                <span className="hidden sm:inline text-[#64748b]">Display:</span>
                 <select
                   aria-label="Display currency"
                   value={displayCurrency}
@@ -247,6 +301,70 @@ export function UserPortalShell({
                 </select>
               </div>
 
+              {/* Live Notification Bell Popover */}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Notifications preview"
+                  onClick={() => setBellOpen((p) => !p)}
+                  className="relative inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#0a2540] hover:border-[#0066ff] cursor-pointer"
+                >
+                  <Bell className="h-4 w-4" />
+                  {unreadNotificationCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0066ff] px-1 font-mono text-[9px] font-bold text-white">
+                      {unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+
+                {bellOpen && (
+                  <div className="absolute end-0 mt-2 w-80 rounded-2xl border border-[#e2e8f0] bg-white p-3 shadow-2xl z-40 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-[#f1f5f9] pb-2">
+                      <span className="text-xs font-bold text-[#0a2540]">
+                        Recent Notifications ({unreadNotificationCount} unread)
+                      </span>
+                      {unreadNotificationCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void markNotificationsRead()}
+                          className="text-[11px] font-semibold text-[#0066ff] hover:underline cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-60 overflow-y-auto space-y-2">
+                      {currentNotifications.slice(0, 4).map((n) => (
+                        <div
+                          key={n.id}
+                          className={cn(
+                            "rounded-xl border p-2.5 text-xs space-y-0.5",
+                            n.isRead
+                              ? "border-[#f1f5f9] bg-white text-[#64748b]"
+                              : "border-[#bfdbfe] bg-[#eff6ff] text-[#0a2540]"
+                          )}
+                        >
+                          <p className="font-bold">{n.title}</p>
+                          <p className="text-[11px] line-clamp-2">{n.body}</p>
+                          <p className="text-[10px] text-[#64748b]">
+                            {formatTimestamp(n.createdAt)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="border-t border-[#f1f5f9] pt-2 text-right">
+                      <Link
+                        href="/notifications"
+                        onClick={() => setBellOpen(false)}
+                        className="text-xs font-semibold text-[#0066ff] hover:underline"
+                      >
+                        Open Notification Center →
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <Button
                 type="button"
                 size="sm"
@@ -255,7 +373,7 @@ export function UserPortalShell({
                 onClick={handleLogout}
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Logout</span>
+                <span className="hidden sm:inline">{i18n.navLogout}</span>
               </Button>
             </div>
           </div>

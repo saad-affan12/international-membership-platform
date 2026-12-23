@@ -22,7 +22,14 @@ function normalizeSnapshot(raw: Partial<DemoDatabaseSnapshot> | null): DemoDatab
   return {
     ...defaults,
     ...raw,
-    version: 2,
+    version: 3,
+    virtualCards: Array.isArray(raw.virtualCards)
+      ? raw.virtualCards
+      : defaults.virtualCards,
+    preferences: {
+      ...defaults.preferences,
+      ...(raw.preferences ?? {}),
+    },
     disabledTickers: Array.isArray(raw.disabledTickers) ? raw.disabledTickers : [],
     disabledRouteIds: Array.isArray(raw.disabledRouteIds) ? raw.disabledRouteIds : [],
     customCryptoRoutes: Array.isArray(raw.customCryptoRoutes) ? raw.customCryptoRoutes : [],

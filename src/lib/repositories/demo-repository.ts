@@ -59,6 +59,24 @@ export interface DemoWalletRecord {
   updatedAt: string;
 }
 
+export interface DemoVirtualCardRecord {
+  id: string;
+  userId: string;
+  walletId: string;
+  holderName: string;
+  lastFour: string;
+  expiry: string;
+  isFrozen: boolean;
+  monthlyLimitUsd: number;
+  spentThisMonthUsd: number;
+  updatedAt: string;
+}
+
+export interface DemoUserPreferences {
+  language: "en" | "ar";
+  timezone: string;
+}
+
 export interface DemoKycRecord {
   id: string;
   userId: string;
@@ -174,6 +192,8 @@ export interface DemoDatabaseSnapshot {
   auditLogs: DemoAuditLogRecord[];
   notifications: DemoNotificationRecord[];
   supportTickets: DemoSupportTicketRecord[];
+  virtualCards: DemoVirtualCardRecord[];
+  preferences: DemoUserPreferences;
   disabledTickers: CryptoTicker[];
   disabledRouteIds: string[];
   customCryptoRoutes: CryptoPaymentRoute[];
@@ -636,8 +656,25 @@ export function createInitialDemoSeed(): DemoDatabaseSnapshot {
     },
   ];
 
+  const virtualCards: DemoVirtualCardRecord[] = wallets.map((w, idx) => {
+    const owner = users.find((u) => u.id === w.userId);
+    const digits = String(4280 + idx * 117).padStart(4, "0");
+    return {
+      id: `crd-seed-${idx + 1}`,
+      userId: w.userId,
+      walletId: w.id,
+      holderName: (owner?.fullName ?? "DEMO MEMBER").toUpperCase().slice(0, 26),
+      lastFour: digits,
+      expiry: "12/29",
+      isFrozen: false,
+      monthlyLimitUsd: 15000,
+      spentThisMonthUsd: idx === 1 ? 1250 : 0,
+      updatedAt: now,
+    };
+  });
+
   return {
-    version: 2,
+    version: 3,
     users,
     profiles,
     wallets,
@@ -647,6 +684,11 @@ export function createInitialDemoSeed(): DemoDatabaseSnapshot {
     auditLogs,
     notifications,
     supportTickets,
+    virtualCards,
+    preferences: {
+      language: "en",
+      timezone: "Asia/Dubai",
+    },
     disabledTickers: [],
     disabledRouteIds: [],
     customCryptoRoutes: [],

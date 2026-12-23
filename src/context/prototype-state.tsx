@@ -34,8 +34,20 @@ import {
   type DemoTransactionRecord,
   type DemoUserRecord,
   type DemoUserRole,
+  type DemoVirtualCardRecord,
   type DemoWalletRecord,
 } from "@/lib/repositories/demo-repository";
+import {
+  DEMO_I18N,
+  formatDemoDateTime,
+  type DemoCopyDictionary,
+  type DemoLanguage,
+} from "@/data/i18n";
+import {
+  ToastViewport,
+  type DemoToastItem,
+} from "@/components/ui/toast-viewport";
+import { CommandSpotlight } from "@/components/layout/command-spotlight";
 import { demoRepository } from "@/lib/storage/indexeddb-demo-store";
 import {
   createDemoPasswordHash,
@@ -61,6 +73,12 @@ interface DemoPlatformContextValue {
   hydrated: boolean;
   displayCurrency: DisplayCurrency;
   setDisplayCurrency: (currency: DisplayCurrency) => void;
+  language: DemoLanguage;
+  setLanguage: (lang: DemoLanguage) => Promise<void>;
+  timezone: string;
+  setTimezone: (tz: string) => Promise<void>;
+  i18n: DemoCopyDictionary;
+  formatTimestamp: (isoString: string) => string;
   snapshot: DemoDatabaseSnapshot;
 
   // Derived active payment catalog (respecting Admin toggles & custom routes)
@@ -72,12 +90,18 @@ interface DemoPlatformContextValue {
   currentUser: DemoUserRecord | null;
   currentProfile: DemoProfileRecord | null;
   currentWallet: DemoWalletRecord | null;
+  currentVirtualCard: DemoVirtualCardRecord | null;
   currentKyc: DemoKycRecord | null;
   currentTransactions: DemoTransactionRecord[];
   currentCryptoSubmissions: DemoCryptoSubmissionRecord[];
   currentNotifications: DemoNotificationRecord[];
   currentSupportTickets: DemoSupportTicketRecord[];
   unreadNotificationCount: number;
+
+  // Interactive Toast Stream
+  toasts: DemoToastItem[];
+  pushToast: (toast: Omit<DemoToastItem, "id">) => void;
+  dismissToast: (id: string) => void;
 
   // Auth Actions
   registerUser: (input: {
@@ -149,6 +173,8 @@ interface DemoPlatformContextValue {
   }) => Promise<ActionResult<{ reference: string }>>;
   markNotificationRead: (notificationId: string) => Promise<void>;
   markNotificationsRead: () => Promise<void>;
+  toggleVirtualCardFreeze: () => Promise<ActionResult<{ isFrozen: boolean }>>;
+  updateVirtualCardLimit: (monthlyLimitUsd: number) => Promise<ActionResult>;
   submitSupportTicket: (input: {
     category: DemoSupportTicketRecord["category"];
     subject: string;
@@ -229,10 +255,36 @@ function maskDocumentNumber(raw: string): string {
 export function PrototypeProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [displayCurrency, setDisplayCurrency] = useState<DisplayCurrency>("AED");
+  const [toasts, setToasts] = useState<DemoToastItem[]>([]);
   const [snapshot, setSnapshot] = useState<DemoDatabaseSnapshot>(() =>
     createInitialDemoSeed()
   );
   const snapshotRef = useRef<DemoDatabaseSnapshot>(snapshot);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (toast: Omit<DemoToastItem, "id">) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4500);
+    },
+    []
+  );
+
+  const language: DemoLanguage = snapshot.preferences?.language ?? "en";
+  const timezone: string = snapshot.preferences?.timezone ?? "Asia/Dubai";
+  const i18n = DEMO_I18N[language];
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+  }, [language]);
 
   useEffect(() => {
     let active = true;
@@ -306,6 +358,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ? snapshot.wallets.find((w) => w.userId === currentUser.id) ?? null
         : null,
     [snapshot.wallets, currentUser]
+  );
+
+  const currentVirtualCard = useMemo(
+    () =>
+      currentUser
+        ? (snapshot.virtualCards ?? []).find((c) => c.userId === currentUser.id) ?? null
+        : null,
+    [snapshot.virtualCards, currentUser]
   );
 
   const currentKyc = useMemo(
@@ -483,11 +543,25 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         createdAt: now,
       };
 
+      const newCard: DemoVirtualCardRecord = {
+        id: `crd-${Date.now()}`,
+        userId,
+        walletId: newWallet.id,
+        holderName: clean.fullName.toUpperCase().slice(0, 26),
+        lastFour: String(Math.floor(4000 + Math.random() * 5999)),
+        expiry: "12/29",
+        isFrozen: false,
+        monthlyLimitUsd: 10000,
+        spentThisMonthUsd: 0,
+        updatedAt: now,
+      };
+
       await commitSnapshot((prev) => ({
         ...prev,
         users: [newUser, ...prev.users],
         profiles: [newProfile, ...prev.profiles],
         wallets: [newWallet, ...prev.wallets],
+        virtualCards: [newCard, ...(prev.virtualCards ?? [])],
         kycApplications: [newKyc, ...prev.kycApplications],
         transactions: [starterTx, ...prev.transactions],
         notifications: [welcomeNotification, ...prev.notifications],
@@ -893,9 +967,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: "success",
+        title: "Profile Saved",
+        message: "Personal details and residency address updated.",
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const changeDemoPassword = useCallback<
@@ -942,9 +1021,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: "success",
+        title: "Password Updated",
+        message: "Your demo password hash has been rotated cleanly.",
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const demoTopUpUsd = useCallback<DemoPlatformContextValue["demoTopUpUsd"]>(
@@ -1014,9 +1098,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: "success",
+        title: `+$${cleanAmt.toFixed(2)} USD Funded (Demo)`,
+        message: `Reference ${ref} settled into your USD wallet.`,
+      });
       return { ok: true, data: { newBalance: nextBalance, reference: ref } };
     },
-    [commitSnapshot, currentUser, currentWallet]
+    [commitSnapshot, currentUser, currentWallet, pushToast]
   );
 
   const submitKycApplication = useCallback<
@@ -1085,9 +1174,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      pushToast({
+        tone: "info",
+        title: "KYC Package Queued",
+        message: `${input.documentType} submitted for demo compliance review.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const submitCryptoPayment = useCallback<
@@ -1158,9 +1252,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: "info",
+        title: `${route.tokenSymbol} Reference Submitted`,
+        message: `${input.cryptoUnits} on ${route.network} queued for review.`,
+      });
       return { ok: true, data: { submission } };
     },
-    [commitSnapshot, currentUser, allPaymentRoutes]
+    [commitSnapshot, currentUser, allPaymentRoutes, pushToast]
   );
 
   const executeWalletTransfer = useCallback<
@@ -1307,9 +1406,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: "success",
+        title: `Sent $${amount.toFixed(2)} USD (Demo)`,
+        message: `Transfer ${baseRef} to ${recipientUser.fullName} settled atomically.`,
+      });
       return { ok: true, data: { reference: baseRef } };
     },
-    [commitSnapshot, currentUser, currentWallet]
+    [commitSnapshot, currentUser, currentWallet, pushToast]
   );
 
   const markNotificationRead = useCallback(
@@ -1433,6 +1537,19 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         updatedAt: now,
       };
 
+      const newCard: DemoVirtualCardRecord = {
+        id: `crd-${Date.now()}`,
+        userId,
+        walletId: `wlt-${Date.now()}`,
+        holderName: newUser.fullName.toUpperCase().slice(0, 26),
+        lastFour: String(Math.floor(4000 + Math.random() * 5999)),
+        expiry: "12/29",
+        isFrozen: false,
+        monthlyLimitUsd: 15000,
+        spentThisMonthUsd: 0,
+        updatedAt: now,
+      };
+
       await commitSnapshot((prev) => ({
         ...prev,
         users: [newUser, ...prev.users],
@@ -1450,7 +1567,7 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
         wallets: [
           {
-            id: `wlt-${Date.now()}`,
+            id: newCard.walletId,
             userId,
             walletNumber,
             currency: "USD",
@@ -1459,6 +1576,7 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           },
           ...prev.wallets,
         ],
+        virtualCards: [newCard, ...(prev.virtualCards ?? [])],
         kycApplications: [
           {
             id: `kyc-${Date.now()}`,
@@ -1545,9 +1663,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: accountStatus === "SUSPENDED" ? "warning" : "success",
+        title: "Account Status Updated",
+        message: `${target.fullName} set to ${accountStatus}.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminReviewKyc = useCallback<
@@ -1639,9 +1762,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      pushToast({
+        tone: decision === "APPROVED" ? "success" : "warning",
+        title: `KYC ${decision}`,
+        message: `${target.fullName} compliance status saved.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminReviewCryptoActivation = useCallback<
@@ -1708,9 +1836,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: decision === "ACTIVATED" ? "success" : "warning",
+        title: `Crypto Payment ${decision}`,
+        message: `${targetSub.tokenSymbol} (${targetSub.network}) marked ${decision}.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminAdjustUsdBalance = useCallback<
@@ -1797,9 +1930,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      pushToast({
+        tone: "success",
+        title: "Balance Adjusted",
+        message: `${targetUser.fullName}: ${deltaUsd >= 0 ? "+" : "-"}$${Math.abs(deltaUsd).toFixed(2)} USD.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminToggleCryptoTicker = useCallback<
@@ -1832,9 +1970,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           ],
         };
       });
+      pushToast({
+        tone: "info",
+        title: `Asset Updated (${ticker})`,
+        message: `Cryptocurrency availability persisted in IndexedDB.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminToggleCryptoRoute = useCallback<
@@ -1867,9 +2010,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           ],
         };
       });
+      pushToast({
+        tone: "info",
+        title: "Network Route Toggled",
+        message: `Checkout availability updated cleanly.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminAddCryptoRoute = useCallback<
@@ -1917,9 +2065,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           ...prev.auditLogs,
         ],
       }));
+      pushToast({
+        tone: "success",
+        title: "Custom Sandbox Route Added",
+        message: `${tokenSymbol} on ${net.displayLabel} added to checkout.`,
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminBroadcastNotification = useCallback<
@@ -2017,9 +2170,14 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           ...prev.auditLogs,
         ],
       }));
+      pushToast({
+        tone: "success",
+        title: `Ticket Resolved (${ticket.reference})`,
+        message: "Member notified via in-app notification.",
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
   );
 
   const adminUpdatePlatformSettings = useCallback<
@@ -2049,9 +2207,158 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           ...prev.auditLogs,
         ],
       }));
+      pushToast({
+        tone: "success",
+        title: "Platform Settings Saved",
+        message: "Global demo configuration updated in IndexedDB.",
+      });
       return { ok: true };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, pushToast]
+  );
+
+  const setLanguage = useCallback<DemoPlatformContextValue["setLanguage"]>(
+    async (lang) => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        preferences: {
+          language: lang,
+          timezone: prev.preferences?.timezone ?? "Asia/Dubai",
+        },
+      }));
+      pushToast({
+        tone: "info",
+        title: lang === "ar" ? "تم التبديل إلى العربية (RTL)" : "Switched to English (LTR)",
+        message:
+          lang === "ar"
+            ? "تم تفعيل الواجهة العربية واتجاه اليمين إلى اليسار للعرض."
+            : "English international layout active.",
+      });
+    },
+    [commitSnapshot, pushToast]
+  );
+
+  const setTimezone = useCallback<DemoPlatformContextValue["setTimezone"]>(
+    async (tz) => {
+      await commitSnapshot((prev) => ({
+        ...prev,
+        preferences: {
+          language: prev.preferences?.language ?? "en",
+          timezone: tz,
+        },
+      }));
+      pushToast({
+        tone: "info",
+        title: "Timezone Updated",
+        message: `All demo ledger timestamps now format in ${tz}.`,
+      });
+    },
+    [commitSnapshot, pushToast]
+  );
+
+  const formatTimestamp = useCallback(
+    (isoString: string) => formatDemoDateTime(isoString, timezone, language),
+    [timezone, language]
+  );
+
+  const toggleVirtualCardFreeze = useCallback<
+    DemoPlatformContextValue["toggleVirtualCardFreeze"]
+  >(async () => {
+    if (!currentUser || !currentWallet) {
+      return { ok: false, error: "Please sign in first." };
+    }
+    const existing = (snapshotRef.current.virtualCards ?? []).find(
+      (c) => c.userId === currentUser.id
+    );
+    const nextFrozen = !(existing?.isFrozen ?? false);
+    const now = new Date().toISOString();
+
+    await commitSnapshot((prev) => {
+      const cards = prev.virtualCards ?? [];
+      const found = cards.find((c) => c.userId === currentUser.id);
+      const updatedCard: DemoVirtualCardRecord = found
+        ? { ...found, isFrozen: nextFrozen, updatedAt: now }
+        : {
+            id: `crd-${Date.now()}`,
+            userId: currentUser.id,
+            walletId: currentWallet.id,
+            holderName: currentUser.fullName.toUpperCase().slice(0, 26),
+            lastFour: "4280",
+            expiry: "12/29",
+            isFrozen: nextFrozen,
+            monthlyLimitUsd: 15000,
+            spentThisMonthUsd: 0,
+            updatedAt: now,
+          };
+      return {
+        ...prev,
+        virtualCards: [updatedCard, ...cards.filter((c) => c.userId !== currentUser.id)],
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: currentUser.id,
+            actorEmail: currentUser.email,
+            actorRole: currentUser.role,
+            action: nextFrozen ? "VIRTUAL_CARD_FROZEN" : "VIRTUAL_CARD_UNFROZEN",
+            description: `User ${nextFrozen ? "froze" : "unfroze"} demo virtual USD card **** ${updatedCard.lastFour}.`,
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      };
+    });
+
+    pushToast({
+      tone: nextFrozen ? "warning" : "success",
+      title: nextFrozen ? "Demo Card Frozen" : "Demo Card Active",
+      message: `Virtual USD card ending in ${existing?.lastFour ?? "4280"} is now ${
+        nextFrozen ? "temporarily frozen" : "active for demo spend"
+      }.`,
+    });
+    return { ok: true, data: { isFrozen: nextFrozen } };
+  }, [commitSnapshot, currentUser, currentWallet, pushToast]);
+
+  const updateVirtualCardLimit = useCallback<
+    DemoPlatformContextValue["updateVirtualCardLimit"]
+  >(
+    async (monthlyLimitUsd) => {
+      if (!currentUser || !currentWallet) {
+        return { ok: false, error: "Please sign in first." };
+      }
+      const clean = Math.max(1000, Math.min(50000, Math.round(monthlyLimitUsd)));
+      const now = new Date().toISOString();
+
+      await commitSnapshot((prev) => {
+        const cards = prev.virtualCards ?? [];
+        const found = cards.find((c) => c.userId === currentUser.id);
+        const updatedCard: DemoVirtualCardRecord = found
+          ? { ...found, monthlyLimitUsd: clean, updatedAt: now }
+          : {
+              id: `crd-${Date.now()}`,
+              userId: currentUser.id,
+              walletId: currentWallet.id,
+              holderName: currentUser.fullName.toUpperCase().slice(0, 26),
+              lastFour: "4280",
+              expiry: "12/29",
+              isFrozen: false,
+              monthlyLimitUsd: clean,
+              spentThisMonthUsd: 0,
+              updatedAt: now,
+            };
+        return {
+          ...prev,
+          virtualCards: [updatedCard, ...cards.filter((c) => c.userId !== currentUser.id)],
+        };
+      });
+
+      pushToast({
+        tone: "success",
+        title: "Card Limit Saved",
+        message: `Monthly virtual card cap updated to $${clean.toLocaleString()} USD.`,
+      });
+      return { ok: true };
+    },
+    [commitSnapshot, currentUser, currentWallet, pushToast]
   );
 
   const resetDemoDatabase = useCallback(async () => {
@@ -2064,6 +2371,12 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     hydrated,
     displayCurrency,
     setDisplayCurrency,
+    language,
+    setLanguage,
+    timezone,
+    setTimezone,
+    i18n,
+    formatTimestamp,
     snapshot,
     allPaymentRoutes,
     activePaymentRoutes,
@@ -2071,12 +2384,16 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     currentUser,
     currentProfile,
     currentWallet,
+    currentVirtualCard,
     currentKyc,
     currentTransactions,
     currentCryptoSubmissions,
     currentNotifications,
     currentSupportTickets,
     unreadNotificationCount,
+    toasts,
+    pushToast,
+    dismissToast,
     registerUser,
     verifyEmailToken,
     resendVerification,
@@ -2092,6 +2409,8 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     executeWalletTransfer,
     markNotificationRead,
     markNotificationsRead,
+    toggleVirtualCardFreeze,
+    updateVirtualCardLimit,
     submitSupportTicket,
     adminCreateDemoUser,
     adminSetAccountStatus,
@@ -2115,6 +2434,8 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     <MotionConfig reducedMotion="user">
       <DemoPlatformContext.Provider value={value}>
         {children}
+        <CommandSpotlight />
+        <ToastViewport toasts={toasts} onDismiss={dismissToast} />
       </DemoPlatformContext.Provider>
     </MotionConfig>
   );

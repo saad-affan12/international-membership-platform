@@ -2,7 +2,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, CheckCircle2, Copy, PlusCircle, Send } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  Eye,
+  EyeOff,
+  Lock,
+  PlusCircle,
+  Send,
+  Unlock,
+} from "lucide-react";
 import { PortalLayout } from "@/components/layout/portal-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,14 +55,22 @@ export function WalletClient() {
     displayCurrency,
     currentUser,
     currentWallet,
+    currentVirtualCard,
     currentTransactions,
     snapshot,
+    formatTimestamp,
     demoTopUpUsd,
+    toggleVirtualCardFreeze,
+    updateVirtualCardLimit,
   } = useDemoPlatform();
 
   const [amountInput, setAmountInput] = useState("1000");
   const [sourceLabel, setSourceLabel] = useState("DIFC Treasury Demo Faucet");
   const [copiedWallet, setCopiedWallet] = useState(false);
+  const [revealCard, setRevealCard] = useState(false);
+  const [copiedCard, setCopiedCard] = useState(false);
+  const [draftLimit, setDraftLimit] = useState<number | null>(null);
+  const [cardBusy, setCardBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "danger";
@@ -59,6 +79,29 @@ export function WalletClient() {
 
   if (!currentUser || !currentWallet) {
     return null;
+  }
+
+  const cardLimitValue = draftLimit ?? currentVirtualCard?.monthlyLimitUsd ?? 15000;
+  const fullDemoCardNum = `4532 8910 4420 ${currentVirtualCard?.lastFour ?? "4280"}`;
+  const maskedDemoCardNum = `4532 •••• •••• ${currentVirtualCard?.lastFour ?? "4280"}`;
+
+  function copyCardNumber() {
+    navigator.clipboard?.writeText(fullDemoCardNum.replace(/\s+/g, ""));
+    setCopiedCard(true);
+    setTimeout(() => setCopiedCard(false), 1500);
+  }
+
+  async function handleCardFreezeToggle() {
+    setCardBusy(true);
+    await toggleVirtualCardFreeze();
+    setCardBusy(false);
+  }
+
+  async function handleSaveCardLimit() {
+    setCardBusy(true);
+    await updateVirtualCardLimit(cardLimitValue);
+    setDraftLimit(null);
+    setCardBusy(false);
   }
 
   async function handleTopUp(e: React.FormEvent) {
@@ -219,6 +262,132 @@ export function WalletClient() {
                 </Button>
               </div>
             </form>
+
+            {/* Interactive Virtual USD Treasury Card (DEMO) */}
+            <div className="border-t border-[#e2e8f0] pt-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0a2540]">
+                  <CreditCard className="h-4 w-4 text-[#0066ff]" />
+                  Virtual USD Treasury Card
+                </p>
+                <Badge variant={currentVirtualCard?.isFrozen ? "warning" : "success"}>
+                  {currentVirtualCard?.isFrozen ? "FROZEN (DEMO)" : "ACTIVE (DEMO)"}
+                </Badge>
+              </div>
+
+              <div
+                className={`relative overflow-hidden rounded-2xl p-5 text-white transition-all shadow-lg ${
+                  currentVirtualCard?.isFrozen
+                    ? "bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 opacity-90"
+                    : "bg-gradient-to-br from-[#07192e] via-[#0d2e56] to-[#0044b3]"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-slate-300">
+                    VAULTLINE CORPORATE · DEMO
+                  </span>
+                  <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-[10px] font-bold">
+                    USD
+                  </span>
+                </div>
+
+                <div className="mt-5 flex items-center justify-between gap-2">
+                  <p className="font-mono text-base sm:text-lg font-bold tracking-widest">
+                    {revealCard ? fullDemoCardNum : maskedDemoCardNum}
+                  </p>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={revealCard ? "Hide card number" : "Reveal card number"}
+                      onClick={() => setRevealCard((p) => !p)}
+                      className="rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25 cursor-pointer"
+                    >
+                      {revealCard ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Copy demo card number"
+                      onClick={copyCardNumber}
+                      className="rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25 cursor-pointer"
+                    >
+                      {copiedCard ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-5 flex items-end justify-between text-[11px]">
+                  <div>
+                    <span className="block text-[9px] uppercase text-slate-400">
+                      Cardholder
+                    </span>
+                    <span className="font-mono font-semibold text-white">
+                      {currentVirtualCard?.holderName ?? currentUser.fullName.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="block text-[9px] uppercase text-slate-400">
+                      Expires · CVV
+                    </span>
+                    <span className="font-mono font-semibold">
+                      {currentVirtualCard?.expiry ?? "12/29"} · {revealCard ? "842" : "•••"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafd] p-3.5 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#425466]">
+                    Monthly Spend Cap
+                  </span>
+                  <span className="font-mono font-bold text-[#0066ff]">
+                    ${cardLimitValue.toLocaleString()} USD
+                  </span>
+                </div>
+                <input
+                  aria-label="Monthly virtual card spend limit"
+                  type="range"
+                  min={1000}
+                  max={50000}
+                  step={500}
+                  value={cardLimitValue}
+                  onChange={(e) => setDraftLimit(Number(e.target.value))}
+                  className="w-full accent-[#0066ff] cursor-pointer"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={cardBusy}
+                    onClick={() => void handleCardFreezeToggle()}
+                    className="flex-1"
+                  >
+                    {currentVirtualCard?.isFrozen ? (
+                      <>
+                        <Unlock className="h-3.5 w-3.5 text-emerald-600" />
+                        Unfreeze Card
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-3.5 w-3.5 text-amber-600" />
+                        Freeze Card
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="accent"
+                    disabled={cardBusy || draftLimit === null}
+                    onClick={() => void handleSaveCardLimit()}
+                    className="flex-1"
+                  >
+                    Save Limit
+                  </Button>
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
@@ -290,7 +459,12 @@ export function WalletClient() {
                             {t.reference}
                           </td>
                           <td className="px-4 py-3 text-xs text-[#425466]">
-                            {t.description}
+                            <span className="block font-medium text-[#0a2540]">
+                              {t.description}
+                            </span>
+                            <span className="text-[10px] text-[#64748b]">
+                              {formatTimestamp(t.createdAt)}
+                            </span>
                           </td>
                           <td
                             className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${

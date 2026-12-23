@@ -13,9 +13,12 @@ import {
 import { HeroWorkstation } from "@/components/home/hero-workstation";
 import { BentoArchitecture } from "@/components/home/bento-architecture";
 import { CryptoEcosystemSection } from "@/components/home/crypto-ecosystem-section";
+import { GlobalCorridorMap } from "@/components/home/global-corridor-map";
 import { VaultShieldGlyph } from "@/components/ui/custom-icons";
+import { useDemoPlatform } from "@/context/prototype-state";
 
 export default function HomePage() {
+  const { i18n, language } = useDemoPlatform();
   const corridors = [
     "DUBAI DIFC ↔ USD LEDGER",
     "ABU DHABI ADGM ↔ AED DISPLAY",
@@ -69,29 +72,35 @@ export default function HomePage() {
             <MotionFadeIn className="lg:col-span-6 space-y-7">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#bfdbfe] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0a2540] shadow-2xs">
                 <span className="h-2 w-2 rounded-full bg-[#0066ff]" />
-                UAE-Based Global USD Wallet Architecture · Zero-Config Demo
+                {i18n.heroEyebrow}
               </div>
 
               <h1 className="text-4xl font-extrabold tracking-[-0.04em] text-[#0a2540] sm:text-5xl lg:text-[3.75rem] lg:leading-[1.03]">
-                Modern international treasury, built for{" "}
-                <span className="bg-gradient-to-r from-[#0066ff] to-[#0044b3] bg-clip-text text-transparent">
-                  borderless scale.
-                </span>
+                {language === "ar" ? (
+                  i18n.heroHeadline
+                ) : (
+                  <>
+                    Modern international treasury, built for{" "}
+                    <span className="bg-gradient-to-r from-[#0066ff] to-[#0044b3] bg-clip-text text-transparent">
+                      borderless scale.
+                    </span>
+                  </>
+                )}
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-[#425466] sm:text-lg">
-                An institutional USD wallet platform architected for a UAE client serving 25,000+ global users—unifying double-entry accounting, regional currency previews, private KYC verification, and manual crypto activation.
+                {i18n.heroSubhead}
               </p>
 
               <div className="flex flex-wrap items-center gap-3.5">
                 <Button asChild size="lg" variant="accent">
                   <Link href="/register">
-                    Open Prototype Account
+                    {i18n.heroPrimaryCta}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline">
-                  <Link href="/dashboard">Launch User Dashboard</Link>
+                  <Link href="/dashboard">{i18n.heroSecondaryCta}</Link>
                 </Button>
               </div>
 
@@ -127,7 +136,10 @@ export default function HomePage() {
         {/* Bento Architecture */}
         <BentoArchitecture />
 
-        {/* 14 Cryptocurrencies & 8 Wallet Providers Showcase */}
+        {/* Interactive Global Hub & Corridor Map */}
+        <GlobalCorridorMap />
+
+        {/* 20 Cryptocurrencies & 8 Wallet Providers Showcase */}
         <CryptoEcosystemSection />
 
         {/* How It Works */}

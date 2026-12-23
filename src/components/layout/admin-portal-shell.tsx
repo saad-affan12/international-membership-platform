@@ -9,12 +9,15 @@ import {
   BellRing,
   Coins,
   FileCheck2,
+  Globe2,
   Home,
+  Languages,
   LayoutDashboard,
   LogOut,
   Menu,
   Network,
   ScrollText,
+  Search,
   Settings,
   ShieldCheck,
   UserCheck,
@@ -23,8 +26,10 @@ import {
   X,
 } from "lucide-react";
 import { BrandMark } from "@/components/layout/navbar";
+import { openCommandSpotlight } from "@/components/layout/command-spotlight";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { DEMO_TIMEZONE_OPTIONS } from "@/data/i18n";
 import { useDemoPlatform } from "@/context/prototype-state";
 import { cn } from "@/lib/utils";
 
@@ -172,7 +177,8 @@ export function AdminPortalShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentUser, snapshot, logoutUser } = useDemoPlatform();
+  const { currentUser, snapshot, logoutUser, language, setLanguage, timezone, setTimezone } =
+    useDemoPlatform();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -221,16 +227,50 @@ export function AdminPortalShell({
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={openCommandSpotlight}
+                className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-3 py-1.5 text-xs text-[#64748b] hover:border-[#0066ff] hover:text-[#0a2540] cursor-pointer"
+              >
+                <Search className="h-3.5 w-3.5 text-[#0066ff]" />
+                <span>Admin Spotlight...</span>
+                <kbd className="rounded border border-[#e2e8f0] bg-white px-1 font-mono text-[10px]">
+                  ⌘K
+                </kbd>
+              </button>
+              <div className="hidden xl:flex items-center gap-2 text-xs">
                 <Badge variant="navy">ADMINISTRATOR CONSOLE</Badge>
-                <span className="hidden sm:inline text-[#64748b]">
-                  Role-isolated management suite (Demo Mode)
-                </span>
+                <span className="text-[#64748b]">Role-isolated governance suite</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <span className="hidden md:inline font-mono text-xs text-[#425466]">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void setLanguage(language === "en" ? "ar" : "en")}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2.5 py-1.5 text-xs font-bold text-[#0a2540] hover:border-[#0066ff] cursor-pointer"
+              >
+                <Languages className="h-3.5 w-3.5 text-[#0066ff]" />
+                <span>{language === "en" ? "EN" : "AR"}</span>
+              </button>
+
+              <div className="hidden md:flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2 py-1.5 text-xs">
+                <Globe2 className="h-3.5 w-3.5 text-[#0066ff]" />
+                <select
+                  aria-label="Admin Timezone"
+                  value={timezone}
+                  onChange={(e) => void setTimezone(e.target.value)}
+                  className="bg-transparent font-medium text-[#0a2540] focus:outline-none cursor-pointer"
+                >
+                  {DEMO_TIMEZONE_OPTIONS.map((tz) => (
+                    <option key={tz.id} value={tz.id}>
+                      {tz.shortLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <span className="hidden lg:inline font-mono text-xs text-[#425466]">
                 {currentUser?.email}
               </span>
               <Button

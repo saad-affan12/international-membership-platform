@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -59,6 +59,48 @@ interface SimulatedHashSubmission {
 
 const PRESET_USD_AMOUNTS = [100, 250, 500, 1000];
 
+function MiniSparkline({
+  changePct,
+  ticker,
+}: {
+  changePct: number;
+  ticker: string;
+}) {
+  const positive = changePct >= 0;
+  // Deterministic 7-point SVG polyline shaped by asset ticker & 24h delta
+  const seed = ticker.charCodeAt(0) + (ticker.charCodeAt(1) || 0);
+  const points = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const wave = Math.sin((seed + i * 1.3) * 1.7) * 4;
+    const slope = positive ? -i * 1.9 : i * 1.9;
+    const base = positive ? 20 : 8;
+    const y = Math.max(3, Math.min(23, base + slope + wave));
+    return `${i * 10},${y.toFixed(1)}`;
+  });
+
+  return (
+    <svg
+      viewBox="0 0 60 26"
+      className="h-5 w-14 shrink-0"
+      aria-hidden="true"
+    >
+      <polyline
+        fill="none"
+        stroke={positive ? "#059669" : "#e11d48"}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={points.join(" ")}
+      />
+    </svg>
+  );
+}
+
+function formatCountdown(totalSec: number): string {
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export function CryptoPaymentInterface({
   accountStatus = "PENDING_VERIFICATION",
   mode = "portal",
@@ -88,11 +130,20 @@ export function CryptoPaymentInterface({
   );
 
   const [amountUsd, setAmountUsd] = useState("250");
+  const [customCryptoInput, setCustomCryptoInput] = useState<string | null>(null);
+  const [rateLockSeconds, setRateLockSeconds] = useState(900);
   const [txHash, setTxHash] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [recentConfirmation, setRecentConfirmation] =
     useState<SimulatedHashSubmission | null>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRateLockSeconds((prev) => (prev > 1 ? prev - 1 : 900));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "danger";
     text: string;
@@ -162,6 +213,15 @@ export function CryptoPaymentInterface({
   );
 
   const numericUsd = Number(amountUsd);
+  const computedCryptoUnitsOnly =
+    selectedAsset.demoPriceUsd > 0
+      ? (
+          (Number.isFinite(numericUsd) && numericUsd > 0
+            ? numericUsd
+            : selectedRoute.minActivationUsd) / selectedAsset.demoPriceUsd
+        ).toFixed(selectedAsset.unitDecimals)
+      : "0";
+  const displayedCryptoUnitsInput = customCryptoInput ?? computedCryptoUnitsOnly;
   const estimatedCryptoUnits = formatEstimatedCryptoUnits(
     Number.isFinite(numericUsd) && numericUsd > 0
       ? numericUsd
@@ -188,6 +248,8 @@ export function CryptoPaymentInterface({
     if (firstRoute) {
       setSelectedRouteId(firstRoute.id);
       setAmountUsd(String(firstRoute.minActivationUsd));
+      setCustomCryptoInput(null);
+      setRateLockSeconds(900);
       const stillCompatible =
         selectedWalletId &&
         SUPPORTED_WALLETS.find(
@@ -216,6 +278,8 @@ export function CryptoPaymentInterface({
     const route = activePaymentRoutes.find((r) => r.id === routeId);
     if (route) {
       setAmountUsd(String(route.minActivationUsd));
+      setCustomCryptoInput(null);
+      setRateLockSeconds(900);
       const stillCompatible =
         selectedWalletId &&
         SUPPORTED_WALLETS.find(
@@ -514,10 +578,16 @@ export function CryptoPaymentInterface({
                 {/* Middle: Simulated Demo Price & Supported Networks */}
                 <div className="space-y-2 border-t border-[#f1f5f9] pt-2.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[11px] text-[#64748b]">Demo Price</span>
-                    <span className="font-mono text-sm font-bold text-[#0a2540] tabular-nums">
-                      {formatDemoCryptoPrice(asset.demoPriceUsd)}
-                    </span>
+                    <div>
+                      <span className="block text-[10px] text-[#64748b]">Demo Price (24h)</span>
+                      <span className="font-mono text-sm font-bold text-[#0a2540] tabular-nums">
+                        {formatDemoCryptoPrice(asset.demoPriceUsd)}
+                      </span>
+                    </div>
+                    <MiniSparkline
+                      changePct={asset.demoChange24h}
+                      ticker={asset.ticker}
+                    />
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
@@ -607,6 +677,10 @@ export function CryptoPaymentInterface({
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-3 py-1 font-mono text-[11px] font-bold text-[#0066ff]">
+                  <Clock className="h-3.5 w-3.5" />
+                  Rate Lock {formatCountdown(rateLockSeconds)} (DEMO)
+                </span>
                 <NetworkBadge network={selectedRoute.network} />
               </div>
             </div>
@@ -700,7 +774,10 @@ export function CryptoPaymentInterface({
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setAmountUsd(String(preset))}
+                      onClick={() => {
+                        setAmountUsd(String(preset));
+                        setCustomCryptoInput(null);
+                      }}
                       className={cn(
                         "rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer",
                         Number(amountUsd) === preset
@@ -783,6 +860,23 @@ export function CryptoPaymentInterface({
                         (${recentConfirmation.amountUsd.toFixed(2)} USD) on{" "}
                         <strong>{recentConfirmation.network}</strong> logged cleanly for manual compliance verification.
                       </p>
+
+                      {/* Animated 3-Step Verification Progress Stepper */}
+                      <div className="grid grid-cols-3 gap-2 pt-2">
+                        {[
+                          { step: "1. Hash Recorded", active: true },
+                          { step: "2. Format & Route Match", active: true },
+                          { step: "3. Queued for Admin", active: true },
+                        ].map((s) => (
+                          <div
+                            key={s.step}
+                            className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            <span className="truncate">{s.step}</span>
+                          </div>
+                        ))}
+                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -792,10 +886,10 @@ export function CryptoPaymentInterface({
                 )}
 
                 <form onSubmit={handleSubmitReference} className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5">
                       <Label htmlFor={`pay-usd-${mode}`}>
-                        Simulated Payment Amount (USD)
+                        Amount (USD)
                       </Label>
                       <Input
                         id={`pay-usd-${mode}`}
@@ -803,14 +897,41 @@ export function CryptoPaymentInterface({
                         min="50"
                         step="1"
                         value={amountUsd}
-                        onChange={(e) => setAmountUsd(e.target.value)}
+                        onChange={(e) => {
+                          setAmountUsd(e.target.value);
+                          setCustomCryptoInput(null);
+                        }}
+                        className="font-mono"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`pay-units-${mode}`}>
+                        Amount ({selectedAsset.ticker})
+                      </Label>
+                      <Input
+                        id={`pay-units-${mode}`}
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={displayedCryptoUnitsInput}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setCustomCryptoInput(raw);
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed) && parsed > 0) {
+                            setAmountUsd(
+                              (parsed * selectedAsset.demoPriceUsd).toFixed(2)
+                            );
+                          }
+                        }}
                         className="font-mono"
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <Label htmlFor={`pay-wallet-${mode}`}>
-                        Wallet App Reference (Optional)
+                        Wallet App Reference
                       </Label>
                       <div className="flex h-10 items-center gap-2 rounded-lg border border-[#d2dae4] bg-[#f8fafd] px-3 text-xs font-semibold text-[#0a2540]">
                         {selectedWallet ? (
@@ -823,7 +944,7 @@ export function CryptoPaymentInterface({
                           </>
                         ) : (
                           <span className="text-[#64748b]">
-                            Choose a compatible wallet below
+                            Choose a wallet below
                           </span>
                         )}
                       </div>

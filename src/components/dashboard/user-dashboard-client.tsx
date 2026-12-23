@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   UserCircle2,
 } from "lucide-react";
+import { motion } from "framer-motion";
 import { PortalLayout } from "@/components/layout/portal-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -79,6 +80,8 @@ export function UserDashboardClient() {
   const {
     displayCurrency,
     setDisplayCurrency,
+    i18n,
+    formatTimestamp,
     currentUser,
     currentWallet,
     currentKyc,
@@ -115,6 +118,46 @@ export function UserDashboardClient() {
   const kycStatus = currentKyc?.verificationStatus ?? "NOT_SUBMITTED";
   const countryName = getCountryLabel(currentUser.country);
   const latestCrypto = currentCryptoSubmissions[0];
+
+  const onboardingSteps = [
+    {
+      id: "registered",
+      label: "Account Registered",
+      done: true,
+      href: "/profile",
+      cta: "Profile",
+    },
+    {
+      id: "email",
+      label: "Email Verified",
+      done: Boolean(currentUser.emailVerified),
+      href: "/dashboard",
+      cta: currentUser.emailVerified ? "Verified" : "Verify Above",
+    },
+    {
+      id: "funded",
+      label: "Demo USD Wallet Funded",
+      done: currentTransactions.length > 0 && currentWallet.demoBalance > 0,
+      href: "/wallet",
+      cta: "Wallet",
+    },
+    {
+      id: "kyc",
+      label: "KYC Verification Submitted",
+      done: kycStatus === "PENDING_REVIEW" || kycStatus === "APPROVED",
+      href: "/kyc",
+      cta: kycStatus === "APPROVED" ? "Approved" : "Open KYC",
+    },
+    {
+      id: "crypto",
+      label: "Crypto Activation Submitted",
+      done: currentCryptoSubmissions.length > 0 || currentUser.accountStatus === "ACTIVE",
+      href: "/crypto",
+      cta: "Crypto",
+    },
+  ];
+  const completedCount = onboardingSteps.filter((s) => s.done).length;
+  const completionPct = Math.round((completedCount / onboardingSteps.length) * 100);
 
   async function handleResendVerification() {
     if (!currentUser) return;
@@ -191,6 +234,60 @@ export function UserDashboardClient() {
           )}
         </NoticeBanner>
       )}
+
+      <div className="rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[#0a2540]">
+              {i18n.checklistTitle}
+            </h2>
+            <p className="text-xs text-[#64748b]">{i18n.checklistSubtitle}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs font-bold text-[#0066ff]">
+              {completedCount}/{onboardingSteps.length} Complete
+            </span>
+            <Badge variant={completionPct === 100 ? "success" : "blue"}>
+              {completionPct}%
+            </Badge>
+          </div>
+        </div>
+
+        <div className="h-2 w-full overflow-hidden rounded-full bg-[#eff6ff]">
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${completionPct}%` }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+            className="h-full rounded-full bg-gradient-to-r from-[#0066ff] to-emerald-500"
+          />
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {onboardingSteps.map((step) => (
+            <Link
+              key={step.id}
+              href={step.href}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs transition-colors ${
+                step.done
+                  ? "border-emerald-200 bg-emerald-50/60 text-emerald-900"
+                  : "border-[#e2e8f0] bg-[#f8fafd] text-[#0a2540] hover:border-[#0066ff]"
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0 font-semibold">
+                <CheckCircle2
+                  className={`h-4 w-4 shrink-0 ${
+                    step.done ? "text-emerald-600" : "text-slate-300"
+                  }`}
+                />
+                <span className="truncate">{step.label}</span>
+              </span>
+              <span className="shrink-0 font-mono text-[10px] font-bold text-[#0066ff]">
+                {step.done ? "Done" : step.cta}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
 
       {/* Interactive Customer Quick Actions */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -586,7 +683,7 @@ export function UserDashboardClient() {
                           {t.reference}
                         </p>
                         <p className="text-[11px] text-[#64748b]">
-                          {new Date(t.createdAt).toLocaleDateString()}
+                          {formatTimestamp(t.createdAt)}
                         </p>
                       </td>
                       <td className="px-5 py-3.5">

@@ -307,21 +307,40 @@ function SendMoneyContent() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-3 text-xs text-[#425466]">
-            <div className="flex items-center justify-between rounded-xl border border-[#e2e8f0] bg-[#f8fafd] p-3">
-              <span className="flex items-center gap-2 font-semibold">
-                <CurrencyFlagIcon currency={displayCurrency} className="h-3.5 w-5" />
-                Transfer Display Preview
-              </span>
-              <span className="font-mono font-bold text-[#0066ff]">
-                ≈{" "}
-                {formatMoney(
-                  convertUsdToDisplay(
-                    Number.isFinite(parsedAmount) ? parsedAmount : 0,
+            <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafd] p-4 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#0a2540]">
+                Live Corridor Settlement Breakdown
+              </p>
+              <div className="flex justify-between">
+                <span className="text-[#64748b]">Principal Sent</span>
+                <span className="font-mono font-bold text-[#0a2540]">
+                  {formatMoney(Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0, "USD")}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#64748b]">Internal Vaultline Fee</span>
+                <span className="font-mono font-bold text-emerald-700">$0.00 (Free)</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#64748b]">Settlement Speed</span>
+                <span className="font-semibold text-[#0066ff]">Instant Atomic Lock</span>
+              </div>
+              <div className="flex items-center justify-between border-t border-[#e2e8f0] pt-2.5">
+                <span className="flex items-center gap-2 font-semibold text-[#0a2540]">
+                  <CurrencyFlagIcon currency={displayCurrency} className="h-3.5 w-5" />
+                  Recipient Display View
+                </span>
+                <span className="font-mono text-sm font-extrabold text-[#0066ff]">
+                  ≈{" "}
+                  {formatMoney(
+                    convertUsdToDisplay(
+                      Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0,
+                      displayCurrency
+                    ),
                     displayCurrency
-                  ),
-                  displayCurrency
-                )}
-              </span>
+                  )}
+                </span>
+              </div>
             </div>
             <p className="leading-relaxed">
               Every demo transfer creates paired debit and credit records inside browser IndexedDB, updates both wallets atomically, and records an entry in the Audit Trail.

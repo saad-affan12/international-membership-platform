@@ -4,26 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, LogOut, Menu, X } from "lucide-react";
+import { ArrowRight, Languages, LogOut, Menu, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { VaultBrandMark, VaultShieldGlyph } from "@/components/ui/custom-icons";
+import { openCommandSpotlight } from "@/components/layout/command-spotlight";
 import { useDemoPlatform } from "@/context/prototype-state";
 import { cn } from "@/lib/utils";
-
-const VISITOR_NAV = [
-  { href: "/", label: "Home" },
-  { href: "/#crypto-payment-demo", label: "Cryptocurrency Demo" },
-  { href: "/support", label: "Help & Support" },
-];
-
-const LOGGED_IN_USER_NAV = [
-  { href: "/", label: "Home" },
-  { href: "/dashboard", label: "User Dashboard" },
-  { href: "/wallet", label: "My Wallet" },
-  { href: "/crypto", label: "Cryptocurrency" },
-  { href: "/kyc", label: "KYC Verification" },
-];
 
 const LOGGED_IN_ADMIN_NAV = [
   { href: "/", label: "Home" },
@@ -34,6 +21,7 @@ const LOGGED_IN_ADMIN_NAV = [
 ];
 
 export function BrandMark({ dark = false }: { dark?: boolean }) {
+  const { i18n } = useDemoPlatform();
   return (
     <Link href="/" className="inline-flex items-center gap-3 group">
       <div className="relative flex h-9.5 w-9.5 items-center justify-center rounded-xl bg-gradient-to-br from-[#0066ff] to-[#0044b3] text-white shadow-sm shadow-[#0066ff]/30 transition-transform duration-200 group-hover:scale-105">
@@ -50,11 +38,11 @@ export function BrandMark({ dark = false }: { dark?: boolean }) {
         </span>
         <span
           className={cn(
-            "mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em]",
+            "mt-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]",
             dark ? "text-slate-400" : "text-[#64748b]"
           )}
         >
-          UAE · Global USD
+          {i18n.brandSubtitle}
         </span>
       </div>
     </Link>
@@ -64,14 +52,29 @@ export function BrandMark({ dark = false }: { dark?: boolean }) {
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { hydrated, currentUser, logoutUser } = useDemoPlatform();
+  const { hydrated, currentUser, logoutUser, language, setLanguage, i18n } =
+    useDemoPlatform();
   const [open, setOpen] = useState(false);
 
+  const visitorNav = [
+    { href: "/", label: i18n.navHome },
+    { href: "/#crypto-payment-demo", label: i18n.navCryptoDemo },
+    { href: "/support", label: i18n.navSupport },
+  ];
+
+  const userNav = [
+    { href: "/", label: i18n.navHome },
+    { href: "/dashboard", label: i18n.navUserDashboard },
+    { href: "/wallet", label: i18n.navMyWallet },
+    { href: "/crypto", label: i18n.navCrypto },
+    { href: "/kyc", label: i18n.navKyc },
+  ];
+
   const navItems = !hydrated || !currentUser
-    ? VISITOR_NAV
+    ? visitorNav
     : currentUser.role === "ADMIN"
     ? LOGGED_IN_ADMIN_NAV
-    : LOGGED_IN_USER_NAV;
+    : userNav;
 
   async function handleLogout() {
     await logoutUser();
@@ -89,17 +92,24 @@ export function Navbar() {
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#3b82f6]" />
             </span>
             <VaultShieldGlyph className="h-3.5 w-3.5 text-[#60a5fa]" />
-            <span>
-              <strong className="text-white">Interactive Demo Platform (Zero Config):</strong>{" "}
-              Browser IndexedDB persistence, simulated USD ledger &amp; 20 crypto payment routes. No real funds.
-            </span>
+            <span>{i18n.demoBannerText}</span>
           </span>
-          <Link
-            href="/support"
-            className="font-semibold text-[#60a5fa] hover:text-white transition-colors"
-          >
-            Help &amp; Support →
-          </Link>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void setLanguage(language === "en" ? "ar" : "en")}
+              className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/20 cursor-pointer"
+            >
+              <Languages className="h-3 w-3 text-[#60a5fa]" />
+              {language === "en" ? "العربية (RTL)" : "English (LTR)"}
+            </button>
+            <Link
+              href="/support"
+              className="font-semibold text-[#60a5fa] hover:text-white transition-colors"
+            >
+              {i18n.navSupport} →
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -136,6 +146,19 @@ export function Navbar() {
         </div>
 
         <div className="hidden md:flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={openCommandSpotlight}
+            title="Quick Spotlight & FX Calculator (Ctrl+K)"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2.5 py-1.5 text-xs font-medium text-[#425466] hover:border-[#0066ff] hover:text-[#0a2540] cursor-pointer"
+          >
+            <Search className="h-3.5 w-3.5 text-[#0066ff]" />
+            <span className="hidden lg:inline">Quick Jump</span>
+            <kbd className="hidden xl:inline rounded bg-white border border-[#e2e8f0] px-1 font-mono text-[10px]">
+              ⌘K
+            </kbd>
+          </button>
+
           {hydrated && currentUser ? (
             <>
               <div className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2.5 py-1 text-xs">
