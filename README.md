@@ -11,7 +11,18 @@ You do **not** need to install PostgreSQL, configure `.env` secrets, set up emai
 
 ---
 
-## 1. Quick Start (2 Commands Only)
+## 1. Deploy to Vercel in 2 Minutes (Zero Environment Variables Required)
+
+Because this client demonstration persists everything cleanly in browser **IndexedDB** (`vaultline_demo_db`) without requiring PostgreSQL or third-party API secrets, deploying to Vercel takes four clicks:
+
+1. Go to **[vercel.com/new](https://vercel.com/new)** and sign in with GitHub.
+2. Import **`saad-affan12/international-membership-platform`**.
+3. Leave all Build & Environment Variable settings at defaults (`Framework Preset: Next.js`, `npm install`, `npm run build` runs `prisma generate && next build` cleanly).
+4. Click **Deploy** — once ready, share your `https://...vercel.app` link directly with your client!
+
+---
+
+## 2. Quick Start Locally (2 Commands Only)
 
 1. Make sure **Node.js (v20+)** is installed.
 2. Open your terminal inside the project directory and run:
