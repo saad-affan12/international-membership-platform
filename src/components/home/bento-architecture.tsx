@@ -250,11 +250,11 @@ export function BentoArchitecture() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafd] px-4 py-3 text-xs">
             <span className="font-medium text-[#425466]">
-              Explore admin controls for crypto addresses, KYC review, and wallet adjustments
+              Explore your customer dashboard, 20 crypto options, and KYC onboarding
             </span>
             <Button asChild size="sm" variant="default">
-              <Link href="/admin">
-                Open Admin Console
+              <Link href="/dashboard">
+                Open User Dashboard
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </Button>

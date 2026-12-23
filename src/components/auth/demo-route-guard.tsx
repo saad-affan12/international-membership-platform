@@ -25,14 +25,20 @@ export function DemoRouteGuard({
     }
 
     if (requiredRole === "ADMIN" && currentUser.role !== "ADMIN") {
-      router.replace("/dashboard?error=admin_required");
+      router.replace("/access-denied");
+      return;
+    }
+
+    if (requiredRole === "USER" && currentUser.role === "ADMIN") {
+      router.replace("/admin");
     }
   }, [hydrated, currentUser, requiredRole, router, pathname]);
 
   if (
     !hydrated ||
     !currentUser ||
-    (requiredRole === "ADMIN" && currentUser.role !== "ADMIN")
+    (requiredRole === "ADMIN" && currentUser.role !== "ADMIN") ||
+    (requiredRole === "USER" && currentUser.role === "ADMIN")
   ) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#f6f9fc] px-4 text-center">
@@ -42,10 +48,10 @@ export function DemoRouteGuard({
           </div>
           <div className="flex items-center justify-center gap-2 text-sm font-bold text-[#0a2540]">
             <Loader2 className="h-4 w-4 animate-spin text-[#0066ff]" />
-            <span>Loading Vaultline Demo Workspace...</span>
+            <span>Verifying Role Access...</span>
           </div>
           <p className="text-xs text-[#64748b]">
-            Verifying your local IndexedDB demonstration session.
+            Checking local IndexedDB demo session permissions.
           </p>
         </div>
       </div>

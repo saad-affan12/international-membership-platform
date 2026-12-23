@@ -11,12 +11,26 @@ import { VaultBrandMark, VaultShieldGlyph } from "@/components/ui/custom-icons";
 import { useDemoPlatform } from "@/context/prototype-state";
 import { cn } from "@/lib/utils";
 
-const PUBLIC_NAV = [
+const VISITOR_NAV = [
   { href: "/", label: "Home" },
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/wallet", label: "Wallet" },
-  { href: "/kyc", label: "KYC & Crypto" },
-  { href: "/admin", label: "Admin" },
+  { href: "/#crypto-payment-demo", label: "Cryptocurrency Demo" },
+  { href: "/support", label: "Help & Support" },
+];
+
+const LOGGED_IN_USER_NAV = [
+  { href: "/", label: "Home" },
+  { href: "/dashboard", label: "User Dashboard" },
+  { href: "/wallet", label: "My Wallet" },
+  { href: "/crypto", label: "Cryptocurrency" },
+  { href: "/kyc", label: "KYC Verification" },
+];
+
+const LOGGED_IN_ADMIN_NAV = [
+  { href: "/", label: "Home" },
+  { href: "/admin", label: "Admin Overview" },
+  { href: "/admin/users", label: "Users" },
+  { href: "/admin/kyc", label: "KYC Queue" },
+  { href: "/admin/settings", label: "Settings" },
 ];
 
 export function BrandMark({ dark = false }: { dark?: boolean }) {
@@ -53,9 +67,11 @@ export function Navbar() {
   const { hydrated, currentUser, logoutUser } = useDemoPlatform();
   const [open, setOpen] = useState(false);
 
-  const navItems = PUBLIC_NAV.filter(
-    (item) => item.href !== "/admin" || !currentUser || currentUser.role === "ADMIN"
-  );
+  const navItems = !hydrated || !currentUser
+    ? VISITOR_NAV
+    : currentUser.role === "ADMIN"
+    ? LOGGED_IN_ADMIN_NAV
+    : LOGGED_IN_USER_NAV;
 
   async function handleLogout() {
     await logoutUser();
@@ -74,15 +90,15 @@ export function Navbar() {
             </span>
             <VaultShieldGlyph className="h-3.5 w-3.5 text-[#60a5fa]" />
             <span>
-              <strong className="text-white">Stage 2 Demo Mode (Zero Config):</strong>{" "}
-              Local IndexedDB persistence, simulated USD ledger &amp; 20 crypto payment routes. No real funds.
+              <strong className="text-white">Interactive Demo Platform (Zero Config):</strong>{" "}
+              Browser IndexedDB persistence, simulated USD ledger &amp; 20 crypto payment routes. No real funds.
             </span>
           </span>
           <Link
-            href="/admin"
+            href="/support"
             className="font-semibold text-[#60a5fa] hover:text-white transition-colors"
           >
-            Admin Demo →
+            Help &amp; Support →
           </Link>
         </div>
       </div>
@@ -93,7 +109,9 @@ export function Navbar() {
           <nav aria-label="Primary Navigation" className="hidden md:flex items-center gap-1">
             {navItems.map((item) => {
               const active =
-                item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                item.href === "/"
+                  ? pathname === "/"
+                  : !item.href.includes("#") && pathname.startsWith(item.href);
               return (
                 <Link
                   key={item.href}
@@ -130,7 +148,7 @@ export function Navbar() {
               </div>
               <Button asChild variant="accent" size="sm">
                 <Link href={currentUser.role === "ADMIN" ? "/admin" : "/dashboard"}>
-                  Open Portal
+                  {currentUser.role === "ADMIN" ? "Admin Console" : "User Dashboard"}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </Button>

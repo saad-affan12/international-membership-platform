@@ -67,7 +67,12 @@ export function CryptoPaymentInterface({
   mode?: "showcase" | "portal";
 }) {
   const detailsPanelRef = useRef<HTMLDivElement | null>(null);
-  const { currentCryptoSubmissions, submitCryptoPayment } = useDemoPlatform();
+  const {
+    activeCryptoAssets,
+    activePaymentRoutes,
+    currentCryptoSubmissions,
+    submitCryptoPayment,
+  } = useDemoPlatform();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<
@@ -114,7 +119,7 @@ export function CryptoPaymentInterface({
 
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return CRYPTO_ASSETS.filter((asset) => {
+    return activeCryptoAssets.filter((asset) => {
       if (categoryFilter !== "ALL" && asset.category !== categoryFilter) {
         return false;
       }
@@ -128,22 +133,22 @@ export function CryptoPaymentInterface({
         netNames.includes(q)
       );
     });
-  }, [searchQuery, categoryFilter]);
+  }, [activeCryptoAssets, searchQuery, categoryFilter]);
 
   const selectedAsset = useMemo(
     () =>
-      CRYPTO_ASSETS.find((a) => a.ticker === selectedTicker) ??
+      activeCryptoAssets.find((a) => a.ticker === selectedTicker) ??
+      activeCryptoAssets[0] ??
       CRYPTO_ASSETS[0],
-    [selectedTicker]
+    [activeCryptoAssets, selectedTicker]
   );
 
-  const availableRoutes = useMemo(
-    () =>
-      SANDBOX_CRYPTO_PAYMENT_ROUTES.filter(
-        (r) => r.tokenSymbol === selectedAsset.ticker && r.isActive
-      ),
-    [selectedAsset.ticker]
-  );
+  const availableRoutes = useMemo(() => {
+    const routes = activePaymentRoutes.filter(
+      (r) => r.tokenSymbol === selectedAsset.ticker
+    );
+    return routes.length > 0 ? routes : [SANDBOX_CRYPTO_PAYMENT_ROUTES[0]];
+  }, [activePaymentRoutes, selectedAsset.ticker]);
 
   const selectedRoute = useMemo(
     () =>
@@ -177,8 +182,8 @@ export function CryptoPaymentInterface({
 
   function handleSelectToken(ticker: CryptoTicker, scrollToPanel = false) {
     setSelectedTicker(ticker);
-    const firstRoute = SANDBOX_CRYPTO_PAYMENT_ROUTES.find(
-      (r) => r.tokenSymbol === ticker && r.isActive
+    const firstRoute = activePaymentRoutes.find(
+      (r) => r.tokenSymbol === ticker
     );
     if (firstRoute) {
       setSelectedRouteId(firstRoute.id);
@@ -208,7 +213,7 @@ export function CryptoPaymentInterface({
 
   function handleSelectRoute(routeId: string) {
     setSelectedRouteId(routeId);
-    const route = SANDBOX_CRYPTO_PAYMENT_ROUTES.find((r) => r.id === routeId);
+    const route = activePaymentRoutes.find((r) => r.id === routeId);
     if (route) {
       setAmountUsd(String(route.minActivationUsd));
       const stillCompatible =
@@ -299,7 +304,7 @@ export function CryptoPaymentInterface({
       setTxHash("");
       setFeedback({
         tone: "success",
-        text: `DEMO payment reference persisted to IndexedDB for ${mapped.cryptoUnits} ($${mapped.amountUsd} USD) on ${mapped.network}. Review it anytime in /admin.`,
+        text: `DEMO payment reference persisted to IndexedDB for ${mapped.cryptoUnits} ($${mapped.amountUsd} USD) on ${mapped.network}. Verification Status: Pending Manual Admin Review.`,
       });
       return;
     }
@@ -380,7 +385,7 @@ export function CryptoPaymentInterface({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h3 className="text-lg font-bold text-[#0a2540]">
-              1. Select Cryptocurrency Payment Method (20 Assets)
+              1. Select Cryptocurrency Payment Method ({activeCryptoAssets.length} Active Assets)
             </h3>
             <p className="text-xs sm:text-sm text-[#64748b]">
               Official logos, simulated USD prices, 24h demo changes, and supported networks.
@@ -390,7 +395,7 @@ export function CryptoPaymentInterface({
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                ["ALL", `All (${CRYPTO_ASSETS.length})`],
+                ["ALL", `All (${activeCryptoAssets.length})`],
                 ["Stablecoin", "Stablecoins"],
                 ["Layer 1", "Layer 1"],
                 ["DeFi & Ecosystem", "DeFi & Ecosystem"],

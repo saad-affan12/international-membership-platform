@@ -25,18 +25,20 @@ export function Footer() {
               <li><Link href="/" className="hover:text-white transition-colors">Home</Link></li>
               <li><Link href="/register" className="hover:text-white transition-colors">Registration</Link></li>
               <li><Link href="/login" className="hover:text-white transition-colors">Sign In</Link></li>
+              <li><Link href="/forgot-password" className="hover:text-white transition-colors">Forgot Password</Link></li>
             </ul>
           </div>
 
           <div className="lg:col-span-3 space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-white">
-              Wallet &amp; Governance
+              Customer Portal
             </h4>
             <ul className="space-y-2.5 text-sm text-slate-400">
               <li><Link href="/dashboard" className="hover:text-white transition-colors">User Dashboard</Link></li>
-              <li><Link href="/wallet" className="hover:text-white transition-colors">USD Wallet &amp; Transfers</Link></li>
-              <li><Link href="/kyc" className="hover:text-white transition-colors">KYC &amp; Crypto Activation</Link></li>
-              <li><Link href="/admin" className="hover:text-white transition-colors">Admin Console</Link></li>
+              <li><Link href="/wallet" className="hover:text-white transition-colors">My Wallet &amp; Funding</Link></li>
+              <li><Link href="/crypto" className="hover:text-white transition-colors">Cryptocurrency Options</Link></li>
+              <li><Link href="/kyc" className="hover:text-white transition-colors">Account Verification (KYC)</Link></li>
+              <li><Link href="/support" className="hover:text-white transition-colors">Help &amp; Support</Link></li>
             </ul>
           </div>
 
@@ -45,7 +47,7 @@ export function Footer() {
               Regulatory &amp; Legal Notice
             </h4>
             <p className="text-xs leading-relaxed text-slate-400">
-              This Stage 1 interface operates strictly with simulated balances, mock notifications, and placeholder crypto addresses. It does not represent legal authorization. UAE licensing, AML/KYC approvals, and licensed payment providers must be verified before live operations.
+              This Zero-Config Demo Platform operates strictly with simulated balances, local IndexedDB persistence, and placeholder crypto addresses. It does not represent legal authorization. UAE licensing, AML/KYC approvals, and licensed payment providers must be verified before live operations.
             </p>
           </div>
         </div>

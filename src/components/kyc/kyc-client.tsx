@@ -1,8 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { FileUp, LockKeyhole, ShieldCheck } from "lucide-react";
-import { PortalLayout } from "@/components/layout/portal-shell";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Coins,
+  FileUp,
+  LockKeyhole,
+  ShieldCheck,
+} from "lucide-react";
+import { UserPortalShell } from "@/components/layout/user-portal-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -17,7 +26,6 @@ import { NoticeBanner } from "@/components/ui/alert";
 import { HashVerifyGlyph, KycVaultGlyph } from "@/components/ui/custom-icons";
 import { FlagIcon } from "@/components/ui/flag-icons";
 import { MotionFadeIn } from "@/components/motion/motion-primitives";
-import { CryptoPaymentInterface } from "@/components/crypto/crypto-payment-interface";
 import { INTERNATIONAL_COUNTRIES } from "@/data/currencies";
 import { useDemoPlatform } from "@/context/prototype-state";
 
@@ -56,7 +64,7 @@ export function KycClient() {
   }
 
   const kycStatus = currentKyc?.verificationStatus ?? "NOT_SUBMITTED";
-  const countryName = getCountryLabel(currentUser.country);
+  const countryName = getCountryName(currentUser.country);
   const latestCrypto = currentCryptoSubmissions[0];
 
   async function handleKycSubmit(e: React.FormEvent) {
@@ -73,22 +81,22 @@ export function KycClient() {
     if (!res.ok) {
       setKycFeedback({
         tone: "danger",
-        text: res.error ?? "Unable to save demo KYC submission.",
+        text: res.error ?? "Unable to submit demo KYC application.",
       });
     } else {
       setKycFeedback({
         tone: "success",
-        text: "Demo KYC application submitted and persisted to IndexedDB! Log in as admin@demo.com to review & approve or reject it in /admin.",
+        text: "Demo KYC application saved persistently to IndexedDB and queued for compliance review!",
       });
     }
   }
 
   return (
-    <PortalLayout
-      title="KYC Verification & Crypto Activation (Demo)"
-      subtitle="Submit demo identity documents and simulated cryptocurrency payment references stored persistently in IndexedDB."
+    <UserPortalShell
+      title="Account Verification (KYC)"
+      subtitle="Submit demo identity documents and track compliance review status stored locally in IndexedDB."
     >
-      {/* Animated Onboarding Progress Rail */}
+      {/* Onboarding Progress Rail */}
       <MotionFadeIn>
         <div className="grid gap-3 sm:grid-cols-3 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-2xs">
           <div className="flex items-center gap-3 rounded-xl bg-[#f8fafd] px-4 py-3 border border-[#e2e8f0]">
@@ -97,7 +105,7 @@ export function KycClient() {
             </div>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
-                Step 1 · Demo KYC Status
+                Step 1 · Demo KYC Standing
               </p>
               <p className="text-xs font-bold text-[#0a2540]">
                 {kycStatus.replace(/_/g, " ")}
@@ -118,7 +126,7 @@ export function KycClient() {
                   ? latestCrypto.status.replace(/_/g, " ")
                   : currentUser.accountStatus === "ACTIVE"
                   ? "ACTIVATED (DEMO)"
-                  : "AWAITING SUBMISSION"}
+                  : "OPTIONAL VIA /CRYPTO"}
               </p>
             </div>
           </div>
@@ -139,162 +147,194 @@ export function KycClient() {
         </div>
       </MotionFadeIn>
 
-      {/* Section 1: Private Identity Verification (KYC) */}
-      <Card>
-        <CardHeader className="border-b border-[#e3e8ee] flex flex-row items-start justify-between gap-3">
-          <div>
-            <CardTitle>1. Identity Verification (Demo KYC)</CardTitle>
-            <CardDescription>
-              Documents stay strictly local in browser IndexedDB for client demonstration (no public URLs).
-            </CardDescription>
-          </div>
-          <Badge
-            variant={
-              kycStatus === "APPROVED"
-                ? "success"
-                : kycStatus === "REJECTED"
-                ? "danger"
-                : kycStatus === "PENDING_REVIEW"
-                ? "warning"
-                : "neutral"
-            }
-          >
-            {kycStatus.replace(/_/g, " ")}
-          </Badge>
-        </CardHeader>
-
-        <CardContent className="pt-5 space-y-4">
-          {kycFeedback && (
-            <NoticeBanner tone={kycFeedback.tone}>{kycFeedback.text}</NoticeBanner>
-          )}
-          {kycStatus === "REJECTED" && currentKyc?.rejectionReason && (
-            <NoticeBanner tone="danger" title="Compliance Rejection Reason">
-              {currentKyc.rejectionReason}
-            </NoticeBanner>
-          )}
-
-          <form onSubmit={handleKycSubmit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="space-y-1.5">
-                <Label>Full Legal Name</Label>
-                <Input value={currentUser.fullName} disabled />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Jurisdiction</Label>
-                <div className="flex h-10 items-center gap-2 rounded-lg border border-[#d2dae4] bg-[#f6f9fc] px-3.5 text-sm text-[#0a2540]">
-                  <FlagIcon countryCode={currentUser.country} className="h-4 w-5.5" />
-                  <span className="truncate">{countryName}</span>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="kyc-type">Document Type</Label>
-                <Select
-                  id="kyc-type"
-                  value={docType}
-                  onChange={(e) =>
-                    setDocType(
-                      e.target.value as
-                        | "Passport"
-                        | "Emirates ID"
-                        | "National ID"
-                    )
-                  }
-                >
-                  <option value="Emirates ID">Emirates ID</option>
-                  <option value="Passport">International Passport</option>
-                  <option value="National ID">National ID</option>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="kyc-num">Document Number</Label>
-                <Input
-                  id="kyc-num"
-                  required
-                  value={docNumber}
-                  onChange={(e) => setDocNumber(e.target.value)}
-                  className="font-mono"
-                />
-              </div>
+      <div className="grid gap-6 lg:grid-cols-12 items-start">
+        <Card className="lg:col-span-8">
+          <CardHeader className="border-b border-[#e3e8ee] flex flex-row items-start justify-between gap-3">
+            <div>
+              <CardTitle>Identity Document Submission (Demo KYC)</CardTitle>
+              <CardDescription>
+                Documents stay privately in local browser IndexedDB for interactive demonstration — no public URLs exist.
+              </CardDescription>
             </div>
+            <Badge
+              variant={
+                kycStatus === "APPROVED"
+                  ? "success"
+                  : kycStatus === "REJECTED"
+                  ? "danger"
+                  : kycStatus === "PENDING_REVIEW"
+                  ? "warning"
+                  : "neutral"
+              }
+            >
+              {kycStatus.replace(/_/g, " ")}
+            </Badge>
+          </CardHeader>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f6f9fc] p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#0a2540]">
-                  <FileUp className="h-4 w-4 text-[#0066ff]" />
-                  Identity Document (Demo Metadata)
+          <CardContent className="pt-5 space-y-4">
+            {kycFeedback && (
+              <NoticeBanner tone={kycFeedback.tone}>{kycFeedback.text}</NoticeBanner>
+            )}
+            {kycStatus === "REJECTED" && currentKyc?.rejectionReason && (
+              <NoticeBanner tone="danger" title="Compliance Rejection Reason">
+                {currentKyc.rejectionReason}
+              </NoticeBanner>
+            )}
+
+            <form onSubmit={handleKycSubmit} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Full Legal Name</Label>
+                  <Input value={currentUser.fullName} disabled />
                 </div>
-                <input
-                  type="file"
-                  aria-label="Upload Identity Document"
-                  onChange={(e) =>
-                    setIdFileName(
-                      e.target.files?.[0]?.name || "id-scan-demo.pdf"
-                    )
-                  }
-                  className="block w-full text-xs text-[#425466]"
-                />
-                <p className="font-mono text-[11px] text-[#697386] truncate">
-                  Selected: {idFileName}
-                </p>
+                <div className="space-y-1.5">
+                  <Label>Jurisdiction</Label>
+                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#d2dae4] bg-[#f6f9fc] px-3.5 text-sm text-[#0a2540]">
+                    <FlagIcon countryCode={currentUser.country} className="h-4 w-5.5" />
+                    <span className="truncate">{countryName}</span>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="kyc-type">Document Type</Label>
+                  <Select
+                    id="kyc-type"
+                    value={docType}
+                    onChange={(e) =>
+                      setDocType(
+                        e.target.value as
+                          | "Passport"
+                          | "Emirates ID"
+                          | "National ID"
+                      )
+                    }
+                  >
+                    <option value="Emirates ID">Emirates ID</option>
+                    <option value="Passport">International Passport</option>
+                    <option value="National ID">National ID</option>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="kyc-num">Document Number</Label>
+                  <Input
+                    id="kyc-num"
+                    required
+                    value={docNumber}
+                    onChange={(e) => setDocNumber(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
               </div>
 
-              <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f6f9fc] p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#0a2540]">
-                  <LockKeyhole className="h-4 w-4 text-[#0066ff]" />
-                  Proof of Address (Demo Metadata)
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f6f9fc] p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#0a2540]">
+                    <FileUp className="h-4 w-4 text-[#0066ff]" />
+                    Identity Document (Demo Metadata)
+                  </div>
+                  <input
+                    type="file"
+                    aria-label="Upload Identity Document"
+                    onChange={(e) =>
+                      setIdFileName(
+                        e.target.files?.[0]?.name || "id-scan-demo.pdf"
+                      )
+                    }
+                    className="block w-full text-xs text-[#425466]"
+                  />
+                  <p className="font-mono text-[11px] text-[#697386] truncate">
+                    Selected: {idFileName}
+                  </p>
                 </div>
-                <input
-                  type="file"
-                  aria-label="Upload Proof of Address"
-                  onChange={(e) =>
-                    setProofFileName(
-                      e.target.files?.[0]?.name || "address-proof-demo.pdf"
-                    )
-                  }
-                  className="block w-full text-xs text-[#425466]"
-                />
-                <p className="font-mono text-[11px] text-[#697386] truncate">
-                  Selected: {proofFileName}
-                </p>
-              </div>
-            </div>
 
-            <div className="flex justify-end">
-              <Button type="submit" variant="accent" disabled={submittingKyc}>
-                {submittingKyc ? "Submitting Demo KYC..." : "Submit Demo KYC Application"}
+                <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f6f9fc] p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#0a2540]">
+                    <LockKeyhole className="h-4 w-4 text-[#0066ff]" />
+                    Proof of Address (Demo Metadata)
+                  </div>
+                  <input
+                    type="file"
+                    aria-label="Upload Proof of Address"
+                    onChange={(e) =>
+                      setProofFileName(
+                        e.target.files?.[0]?.name || "address-proof-demo.pdf"
+                      )
+                    }
+                    className="block w-full text-xs text-[#425466]"
+                  />
+                  <p className="font-mono text-[11px] text-[#697386] truncate">
+                    Selected: {proofFileName}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Button type="submit" variant="accent" disabled={submittingKyc}>
+                  {submittingKyc ? "Submitting Demo KYC..." : "Submit Demo KYC Application"}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Right: KYC Summary & Link to Cryptocurrency Activation */}
+        <div className="lg:col-span-4 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Review Timeline</CardTitle>
+              <CardDescription>Current submission details</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs text-[#425466]">
+              <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-2">
+                <span>Current Status</span>
+                <span className="inline-flex items-center gap-1 font-bold text-[#0a2540]">
+                  {kycStatus === "APPROVED" ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Clock className="h-3.5 w-3.5 text-amber-600" />
+                  )}
+                  {kycStatus}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-2">
+                <span>Document Type</span>
+                <span className="font-medium">
+                  {currentKyc?.documentType ?? "None submitted"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Submitted At</span>
+                <span>
+                  {currentKyc?.submissionDate
+                    ? new Date(currentKyc.submissionDate).toLocaleDateString()
+                    : "Pending"}
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-[#bfdbfe] bg-[#f8fbff]">
+            <CardHeader>
+              <div className="flex items-center gap-2 text-[#0066ff]">
+                <Coins className="h-5 w-5" />
+                <CardTitle className="text-base">
+                  Cryptocurrency Activation (Demo)
+                </CardTitle>
+              </div>
+              <CardDescription>
+                Choose from 20 supported cryptocurrencies, view sample QR codes, and submit a simulated activation reference.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild variant="accent" className="w-full">
+                <Link href="/crypto">
+                  Open Cryptocurrency Portal
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
               </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      {/* Section 2: Full-Width 20-Asset DEMO Crypto Payment Experience */}
-      <Card>
-        <CardHeader className="border-b border-[#e3e8ee] flex flex-row items-start justify-between gap-3">
-          <div>
-            <CardTitle>
-              2. Crypto Account Activation &amp; Multi-Chain Payment Interface (DEMO)
-            </CardTitle>
-            <CardDescription>
-              Select from 20 official cryptocurrencies, pick a network, scan/inspect the DEMO QR code, and submit for manual Admin verification.
-            </CardDescription>
-          </div>
-          <Badge variant={currentUser.accountStatus === "ACTIVE" ? "success" : "blue"}>
-            {currentUser.accountStatus === "ACTIVE" ? "ACTIVE" : "DEMO MODE"}
-          </Badge>
-        </CardHeader>
-
-        <CardContent className="pt-6">
-          <CryptoPaymentInterface
-            mode="portal"
-            accountStatus={currentUser.accountStatus}
-          />
-        </CardContent>
-      </Card>
-    </PortalLayout>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </UserPortalShell>
   );
-}
-
-function getCountryLabel(code: string) {
-  return getCountryName(code);
 }

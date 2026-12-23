@@ -1,5 +1,9 @@
 import { createDemoPasswordHash } from "@/lib/security/demo-digest";
-import type { CryptoTicker, WalletProviderId } from "@/data/crypto-catalog";
+import type {
+  CryptoPaymentRoute,
+  CryptoTicker,
+  WalletProviderId,
+} from "@/data/crypto-catalog";
 
 export type DemoUserRole = "USER" | "ADMIN";
 export type DemoAccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED";
@@ -117,9 +121,29 @@ export interface DemoNotificationRecord {
   userId: string;
   title: string;
   body: string;
-  channel: "IN_APP" | "EMAIL_SIM" | "COMPLIANCE";
+  channel: "IN_APP" | "EMAIL_SIM" | "COMPLIANCE" | "ADMIN_BROADCAST";
   isRead: boolean;
   createdAt: string;
+}
+
+export interface DemoSupportTicketRecord {
+  id: string;
+  reference: string;
+  userId: string;
+  userEmail: string;
+  category: "Wallet & Transfers" | "KYC Compliance" | "Crypto Activation" | "General";
+  subject: string;
+  message: string;
+  status: "OPEN" | "RESOLVED";
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface DemoPlatformSettings {
+  allowNewRegistrations: boolean;
+  requireEmailVerificationForLogin: boolean;
+  demoTopUpLimitUsd: number;
+  maintenanceNotice: string;
 }
 
 export interface DemoTokenRecord {
@@ -149,6 +173,11 @@ export interface DemoDatabaseSnapshot {
   cryptoSubmissions: DemoCryptoSubmissionRecord[];
   auditLogs: DemoAuditLogRecord[];
   notifications: DemoNotificationRecord[];
+  supportTickets: DemoSupportTicketRecord[];
+  disabledTickers: CryptoTicker[];
+  disabledRouteIds: string[];
+  customCryptoRoutes: CryptoPaymentRoute[];
+  platformSettings: DemoPlatformSettings;
   tokens: DemoTokenRecord[];
   activeSession: DemoSessionRecord | null;
 }
@@ -592,8 +621,23 @@ export function createInitialDemoSeed(): DemoDatabaseSnapshot {
     },
   ];
 
+  const supportTickets: DemoSupportTicketRecord[] = [
+    {
+      id: "tkt-seed-001",
+      reference: "TKT-90412",
+      userId: "demo-user-001",
+      userEmail: "user@demo.com",
+      category: "Wallet & Transfers",
+      subject: "Question on AED display equivalence rate updates",
+      message: "Confirming whether AED conversions reflect fixed peg reference rates.",
+      status: "RESOLVED",
+      createdAt: "2026-12-16T11:20:00Z",
+      resolvedAt: "2026-12-16T11:45:00Z",
+    },
+  ];
+
   return {
-    version: 1,
+    version: 2,
     users,
     profiles,
     wallets,
@@ -602,6 +646,16 @@ export function createInitialDemoSeed(): DemoDatabaseSnapshot {
     cryptoSubmissions,
     auditLogs,
     notifications,
+    supportTickets,
+    disabledTickers: [],
+    disabledRouteIds: [],
+    customCryptoRoutes: [],
+    platformSettings: {
+      allowNewRegistrations: true,
+      requireEmailVerificationForLogin: false,
+      demoTopUpLimitUsd: 5000,
+      maintenanceNotice: "",
+    },
     tokens: [],
     activeSession: null,
   };

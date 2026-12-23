@@ -11,7 +11,15 @@ import React, {
 } from "react";
 import { MotionConfig } from "framer-motion";
 import type { DisplayCurrency } from "@/data/currencies";
-import { SANDBOX_CRYPTO_PAYMENT_ROUTES, type WalletProviderId } from "@/data/crypto-catalog";
+import {
+  BLOCKCHAIN_NETWORKS,
+  CRYPTO_ASSETS,
+  SANDBOX_CRYPTO_PAYMENT_ROUTES,
+  type CryptoPaymentRoute,
+  type CryptoTicker,
+  type NetworkId,
+  type WalletProviderId,
+} from "@/data/crypto-catalog";
 import {
   createInitialDemoSeed,
   type DemoAccountStatus,
@@ -20,9 +28,12 @@ import {
   type DemoDatabaseSnapshot,
   type DemoKycRecord,
   type DemoNotificationRecord,
+  type DemoPlatformSettings,
   type DemoProfileRecord,
+  type DemoSupportTicketRecord,
   type DemoTransactionRecord,
   type DemoUserRecord,
+  type DemoUserRole,
   type DemoWalletRecord,
 } from "@/lib/repositories/demo-repository";
 import { demoRepository } from "@/lib/storage/indexeddb-demo-store";
@@ -33,6 +44,7 @@ import {
 import {
   forgotPasswordInputSchema,
   loginInputSchema,
+  passwordStrengthSchema,
   profileUpdateInputSchema,
   registerInputSchema,
   resetPasswordInputSchema,
@@ -51,6 +63,11 @@ interface DemoPlatformContextValue {
   setDisplayCurrency: (currency: DisplayCurrency) => void;
   snapshot: DemoDatabaseSnapshot;
 
+  // Derived active payment catalog (respecting Admin toggles & custom routes)
+  allPaymentRoutes: CryptoPaymentRoute[];
+  activePaymentRoutes: CryptoPaymentRoute[];
+  activeCryptoAssets: typeof CRYPTO_ASSETS;
+
   // Active Demo Authenticated User Views
   currentUser: DemoUserRecord | null;
   currentProfile: DemoProfileRecord | null;
@@ -59,8 +76,10 @@ interface DemoPlatformContextValue {
   currentTransactions: DemoTransactionRecord[];
   currentCryptoSubmissions: DemoCryptoSubmissionRecord[];
   currentNotifications: DemoNotificationRecord[];
+  currentSupportTickets: DemoSupportTicketRecord[];
+  unreadNotificationCount: number;
 
-  // Auth Actions (IndexedDB Persisted, Demo-Only)
+  // Auth Actions
   registerUser: (input: {
     fullName: string;
     email: string;
@@ -89,7 +108,7 @@ interface DemoPlatformContextValue {
     confirmPassword: string;
   }) => Promise<ActionResult>;
 
-  // Member Actions (IndexedDB Persisted)
+  // Member Actions
   updateProfile: (input: {
     fullName: string;
     phone: string;
@@ -99,6 +118,15 @@ interface DemoPlatformContextValue {
     country: string;
     postalCode?: string;
   }) => Promise<ActionResult>;
+  changeDemoPassword: (input: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => Promise<ActionResult>;
+  demoTopUpUsd: (input: {
+    amountUsd: number;
+    sourceLabel?: string;
+  }) => Promise<ActionResult<{ newBalance: number; reference: string }>>;
   submitKycApplication: (input: {
     documentType: "Passport" | "Emirates ID" | "National ID";
     documentNumber: string;
@@ -119,9 +147,24 @@ interface DemoPlatformContextValue {
     note: string;
     idempotencyKey: string;
   }) => Promise<ActionResult<{ reference: string }>>;
+  markNotificationRead: (notificationId: string) => Promise<void>;
   markNotificationsRead: () => Promise<void>;
+  submitSupportTicket: (input: {
+    category: DemoSupportTicketRecord["category"];
+    subject: string;
+    message: string;
+  }) => Promise<ActionResult<{ reference: string }>>;
 
-  // Admin RBAC Actions (IndexedDB Persisted)
+  // Admin RBAC Actions
+  adminCreateDemoUser: (input: {
+    fullName: string;
+    email: string;
+    phone: string;
+    country: string;
+    password: string;
+    role: DemoUserRole;
+    initialBalanceUsd: number;
+  }) => Promise<ActionResult<{ user: DemoUserRecord }>>;
   adminSetAccountStatus: (input: {
     userId: string;
     accountStatus: DemoAccountStatus;
@@ -141,9 +184,26 @@ interface DemoPlatformContextValue {
     deltaUsd: number;
     reason: string;
   }) => Promise<ActionResult>;
+  adminToggleCryptoTicker: (ticker: CryptoTicker) => Promise<ActionResult>;
+  adminToggleCryptoRoute: (routeId: string) => Promise<ActionResult>;
+  adminAddCryptoRoute: (input: {
+    tokenSymbol: CryptoTicker;
+    networkId: NetworkId;
+    address: string;
+    minActivationUsd: number;
+  }) => Promise<ActionResult>;
+  adminBroadcastNotification: (input: {
+    targetUserId: "ALL" | string;
+    title: string;
+    body: string;
+    channel: DemoNotificationRecord["channel"];
+  }) => Promise<ActionResult<{ count: number }>>;
+  adminResolveSupportTicket: (ticketId: string) => Promise<ActionResult>;
+  adminUpdatePlatformSettings: (
+    partial: Partial<DemoPlatformSettings>
+  ) => Promise<ActionResult>;
   resetDemoDatabase: () => Promise<void>;
 
-  // Backwards-compatible Stage 1 alias
   activeUser: {
     walletId: string;
     fullName: string;
@@ -200,7 +260,29 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  // Derive active session user cleanly (invalidate if expired or SUSPENDED)
+  // Payment catalog honoring Admin toggles & custom routes
+  const allPaymentRoutes = useMemo(() => {
+    const disabledSet = new Set(snapshot.disabledRouteIds ?? []);
+    const disabledTickers = new Set(snapshot.disabledTickers ?? []);
+    return [...SANDBOX_CRYPTO_PAYMENT_ROUTES, ...(snapshot.customCryptoRoutes ?? [])].map(
+      (r) => ({
+        ...r,
+        isActive: !disabledSet.has(r.id) && !disabledTickers.has(r.tokenSymbol),
+      })
+    );
+  }, [snapshot.disabledRouteIds, snapshot.disabledTickers, snapshot.customCryptoRoutes]);
+
+  const activePaymentRoutes = useMemo(
+    () => allPaymentRoutes.filter((r) => r.isActive),
+    [allPaymentRoutes]
+  );
+
+  const activeCryptoAssets = useMemo(() => {
+    const disabledTickers = new Set(snapshot.disabledTickers ?? []);
+    return CRYPTO_ASSETS.filter((a) => !disabledTickers.has(a.ticker));
+  }, [snapshot.disabledTickers]);
+
+  // Active Demo Session
   const currentUser = useMemo(() => {
     const sess = snapshot.activeSession;
     if (!sess) return null;
@@ -265,8 +347,31 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
       );
   }, [snapshot.notifications, currentUser]);
 
+  const currentSupportTickets = useMemo(() => {
+    if (!currentUser) return [];
+    return (snapshot.supportTickets ?? [])
+      .filter((t) => t.userId === currentUser.id)
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+  }, [snapshot.supportTickets, currentUser]);
+
+  const unreadNotificationCount = useMemo(
+    () => currentNotifications.filter((n) => !n.isRead).length,
+    [currentNotifications]
+  );
+
   const registerUser = useCallback<DemoPlatformContextValue["registerUser"]>(
     async (input) => {
+      if (!snapshotRef.current.platformSettings.allowNewRegistrations) {
+        return {
+          ok: false,
+          error:
+            "New registrations are currently paused in Admin Platform Settings.",
+        };
+      }
+
       const parsed = registerInputSchema.safeParse(input);
       if (!parsed.success) {
         return {
@@ -362,7 +467,7 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
         id: `ntf-${Date.now()}`,
         userId,
         title: "Welcome to Vaultline Demo",
-        body: "Your demo USD wallet ($250.00 starter grant) is ready. Complete your profile and KYC submission anytime.",
+        body: "Your demo USD wallet ($250.00 starter balance) is ready. Complete your profile and KYC verification anytime.",
         channel: "IN_APP",
         isRead: false,
         createdAt: now,
@@ -536,6 +641,18 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           code: "ACCOUNT_SUSPENDED",
           error:
             "This demo account has been suspended by an administrator. Log in as Admin to reinstate it.",
+        };
+      }
+
+      if (
+        snapshotRef.current.platformSettings.requireEmailVerificationForLogin &&
+        !user.emailVerified
+      ) {
+        return {
+          ok: false,
+          code: "EMAIL_NOT_VERIFIED",
+          error:
+            "Email verification is currently required by Platform Settings. Use the Verify Email link below.",
         };
       }
 
@@ -781,6 +898,127 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     [commitSnapshot, currentUser]
   );
 
+  const changeDemoPassword = useCallback<
+    DemoPlatformContextValue["changeDemoPassword"]
+  >(
+    async (input) => {
+      if (!currentUser) {
+        return { ok: false, error: "Please sign in first." };
+      }
+      if (!verifyDemoPasswordHash(input.currentPassword, currentUser.passwordHash)) {
+        return { ok: false, error: "Current password does not match." };
+      }
+      const pwdCheck = passwordStrengthSchema.safeParse(input.newPassword);
+      if (!pwdCheck.success) {
+        return {
+          ok: false,
+          error: pwdCheck.error.issues[0]?.message ?? "New password does not meet strength requirements.",
+        };
+      }
+      if (input.newPassword !== input.confirmPassword) {
+        return { ok: false, error: "New passwords do not match." };
+      }
+
+      const now = new Date().toISOString();
+      const nextHash = createDemoPasswordHash(input.newPassword);
+      await commitSnapshot((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.id === currentUser.id
+            ? { ...u, passwordHash: nextHash, updatedAt: now }
+            : u
+        ),
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: currentUser.id,
+            actorEmail: currentUser.email,
+            actorRole: currentUser.role,
+            action: "PASSWORD_CHANGED",
+            description: "User updated demo password from My Profile.",
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+
+      return { ok: true };
+    },
+    [commitSnapshot, currentUser]
+  );
+
+  const demoTopUpUsd = useCallback<DemoPlatformContextValue["demoTopUpUsd"]>(
+    async ({ amountUsd, sourceLabel }) => {
+      if (!currentUser || !currentWallet) {
+        return { ok: false, error: "Please sign in first." };
+      }
+      const limit = snapshotRef.current.platformSettings.demoTopUpLimitUsd;
+      const cleanAmt = Number(amountUsd);
+      if (!Number.isFinite(cleanAmt) || cleanAmt < 10 || cleanAmt > limit) {
+        return {
+          ok: false,
+          error: `Demo top-up must be between $10.00 and $${limit.toLocaleString()} USD per simulation.`,
+        };
+      }
+
+      const now = new Date().toISOString();
+      const nextBalance = Number((currentWallet.demoBalance + cleanAmt).toFixed(2));
+      const ref = `DEMO-TOPUP-${Math.floor(100000 + Math.random() * 900000)}`;
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        wallets: prev.wallets.map((w) =>
+          w.id === currentWallet.id
+            ? { ...w, demoBalance: nextBalance, updatedAt: now }
+            : w
+        ),
+        transactions: [
+          {
+            id: `txn-topup-${Date.now()}`,
+            userId: currentUser.id,
+            transactionType: "DEMO_TOPUP",
+            amount: cleanAmt,
+            currency: "USD",
+            status: "SETTLED",
+            reference: ref,
+            counterpartyName: sourceLabel || "Simulated USD Mint Faucet (Demo)",
+            counterpartyWalletNumber: "WLT-SYS-TREASURY",
+            description: `Simulated wallet deposit (${sourceLabel || "Instant Demo Funding"})`,
+            createdAt: now,
+          },
+          ...prev.transactions,
+        ],
+        notifications: [
+          {
+            id: `ntf-${Date.now()}`,
+            userId: currentUser.id,
+            title: `Demo Deposit Credited (+$${cleanAmt.toFixed(2)} USD)`,
+            body: `Simulated deposit ${ref} added to ${currentWallet.walletNumber}.`,
+            channel: "IN_APP",
+            isRead: false,
+            createdAt: now,
+          },
+          ...prev.notifications,
+        ],
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: currentUser.id,
+            actorEmail: currentUser.email,
+            actorRole: currentUser.role,
+            action: "DEMO_WALLET_TOPUP",
+            description: `Credited +$${cleanAmt.toFixed(2)} demo USD to ${currentWallet.walletNumber} (${ref}).`,
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+
+      return { ok: true, data: { newBalance: nextBalance, reference: ref } };
+    },
+    [commitSnapshot, currentUser, currentWallet]
+  );
+
   const submitKycApplication = useCallback<
     DemoPlatformContextValue["submitKycApplication"]
   >(
@@ -825,7 +1063,7 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
               id: `ntf-${Date.now()}`,
               userId: currentUser.id,
               title: "Demo KYC Application Submitted",
-              body: `${input.documentType} (${masked}) queued for Administrator Review in /admin.`,
+              body: `${input.documentType} (${masked}) queued for Compliance Review.`,
               channel: "COMPLIANCE",
               isRead: false,
               createdAt: now,
@@ -862,11 +1100,9 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           error: "Sign in to persist crypto activation submissions to your demo profile.",
         };
       }
-      const route = SANDBOX_CRYPTO_PAYMENT_ROUTES.find(
-        (r) => r.id === input.routeId
-      );
-      if (!route) {
-        return { ok: false, error: "Selected cryptocurrency network route not found." };
+      const route = allPaymentRoutes.find((r) => r.id === input.routeId);
+      if (!route || !route.isActive) {
+        return { ok: false, error: "Selected cryptocurrency route is currently unavailable." };
       }
       const trimmedHash = input.txHash.trim();
       if (trimmedHash.length < 10) {
@@ -901,7 +1137,7 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
             id: `ntf-${Date.now()}`,
             userId: currentUser.id,
             title: `Crypto Payment Submitted (${route.tokenSymbol})`,
-            body: `${input.cryptoUnits} on ${route.network} submitted for manual DEMO review.`,
+            body: `${input.cryptoUnits} on ${route.network} queued for manual DEMO review.`,
             channel: "COMPLIANCE",
             isRead: false,
             createdAt: now,
@@ -924,7 +1160,7 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true, data: { submission } };
     },
-    [commitSnapshot, currentUser]
+    [commitSnapshot, currentUser, allPaymentRoutes]
   );
 
   const executeWalletTransfer = useCallback<
@@ -1046,6 +1282,15 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
             isRead: false,
             createdAt: now,
           },
+          {
+            id: `ntf-rc-${Date.now() + 1}`,
+            userId: recipientUser.id,
+            title: `Received $${amount.toFixed(2)} USD (Demo)`,
+            body: `Received simulated transfer ${baseRef}-CR from ${currentUser.fullName}.`,
+            channel: "IN_APP",
+            isRead: false,
+            createdAt: now,
+          },
           ...prev.notifications,
         ],
         auditLogs: [
@@ -1067,6 +1312,21 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     [commitSnapshot, currentUser, currentWallet]
   );
 
+  const markNotificationRead = useCallback(
+    async (notificationId: string) => {
+      if (!currentUser) return;
+      await commitSnapshot((prev) => ({
+        ...prev,
+        notifications: prev.notifications.map((n) =>
+          n.id === notificationId && n.userId === currentUser.id
+            ? { ...n, isRead: true }
+            : n
+        ),
+      }));
+    },
+    [commitSnapshot, currentUser]
+  );
+
   const markNotificationsRead = useCallback(async () => {
     if (!currentUser) return;
     await commitSnapshot((prev) => ({
@@ -1076,6 +1336,163 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
       ),
     }));
   }, [commitSnapshot, currentUser]);
+
+  const submitSupportTicket = useCallback<
+    DemoPlatformContextValue["submitSupportTicket"]
+  >(
+    async ({ category, subject, message }) => {
+      if (!currentUser) {
+        return { ok: false, error: "Please sign in first." };
+      }
+      if (!subject.trim() || !message.trim()) {
+        return { ok: false, error: "Enter both a subject and a message." };
+      }
+      const now = new Date().toISOString();
+      const reference = `TKT-${Math.floor(10000 + Math.random() * 89999)}`;
+      const ticket: DemoSupportTicketRecord = {
+        id: `tkt-${Date.now()}`,
+        reference,
+        userId: currentUser.id,
+        userEmail: currentUser.email,
+        category,
+        subject: subject.trim(),
+        message: message.trim(),
+        status: "OPEN",
+        createdAt: now,
+        resolvedAt: null,
+      };
+      await commitSnapshot((prev) => ({
+        ...prev,
+        supportTickets: [ticket, ...(prev.supportTickets ?? [])],
+        notifications: [
+          {
+            id: `ntf-${Date.now()}`,
+            userId: currentUser.id,
+            title: `Support Ticket Opened (${reference})`,
+            body: `Your request "${subject.trim()}" is queued in the Help & Support desk.`,
+            channel: "IN_APP",
+            isRead: false,
+            createdAt: now,
+          },
+          ...prev.notifications,
+        ],
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: currentUser.id,
+            actorEmail: currentUser.email,
+            actorRole: currentUser.role,
+            action: "SUPPORT_TICKET_OPENED",
+            description: `Opened demo support ticket ${reference}: ${subject.trim()}`,
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+      return { ok: true, data: { reference } };
+    },
+    [commitSnapshot, currentUser]
+  );
+
+  // ADMIN RBAC ACTIONS
+  const adminCreateDemoUser = useCallback<
+    DemoPlatformContextValue["adminCreateDemoUser"]
+  >(
+    async (input) => {
+      if (!currentUser || currentUser.role !== "ADMIN") {
+        return { ok: false, error: "Administrator role required." };
+      }
+      const email = input.email.trim().toLowerCase();
+      if (snapshotRef.current.users.some((u) => u.email.toLowerCase() === email)) {
+        return { ok: false, error: "An account with this email already exists." };
+      }
+      const pwdCheck = passwordStrengthSchema.safeParse(input.password);
+      if (!pwdCheck.success) {
+        return {
+          ok: false,
+          error: pwdCheck.error.issues[0]?.message ?? "Password too weak.",
+        };
+      }
+
+      const now = new Date().toISOString();
+      const userId = `demo-usr-${Date.now()}`;
+      const walletNumber = `WLT-USD-${Math.floor(100000 + Math.random() * 900000)}`;
+      const balance = Math.max(0, Number(input.initialBalanceUsd) || 0);
+
+      const newUser: DemoUserRecord = {
+        id: userId,
+        fullName: input.fullName.trim(),
+        email,
+        phone: input.phone.trim() || "+971 50 000 0000",
+        country: input.country.toUpperCase() || "AE",
+        passwordHash: createDemoPasswordHash(input.password),
+        role: input.role,
+        accountStatus: "ACTIVE",
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        users: [newUser, ...prev.users],
+        profiles: [
+          {
+            userId,
+            dateOfBirth: null,
+            address: "",
+            city: "",
+            country: newUser.country,
+            postalCode: "",
+            updatedAt: now,
+          },
+          ...prev.profiles,
+        ],
+        wallets: [
+          {
+            id: `wlt-${Date.now()}`,
+            userId,
+            walletNumber,
+            currency: "USD",
+            demoBalance: balance,
+            updatedAt: now,
+          },
+          ...prev.wallets,
+        ],
+        kycApplications: [
+          {
+            id: `kyc-${Date.now()}`,
+            userId,
+            documentType: null,
+            documentNumberMasked: null,
+            idFileName: null,
+            proofOfAddressFileName: null,
+            verificationStatus: "NOT_SUBMITTED",
+            submissionDate: null,
+            reviewDate: null,
+            rejectionReason: null,
+            updatedAt: now,
+          },
+          ...prev.kycApplications,
+        ],
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId,
+            actorEmail: currentUser.email,
+            actorRole: "ADMIN",
+            action: "ADMIN_CREATED_USER",
+            description: `Admin created ${email} (${input.role}) with $${balance.toFixed(2)} USD demo balance.`,
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+
+      return { ok: true, data: { user: newUser } };
+    },
+    [commitSnapshot, currentUser]
+  );
 
   const adminSetAccountStatus = useCallback<
     DemoPlatformContextValue["adminSetAccountStatus"]
@@ -1352,6 +1769,18 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
           },
           ...prev.transactions,
         ],
+        notifications: [
+          {
+            id: `ntf-${Date.now()}`,
+            userId,
+            title: `Wallet Balance Adjusted (${deltaUsd >= 0 ? "+" : ""}$${deltaUsd.toFixed(2)} USD)`,
+            body: `Administrator applied audited adjustment ${ref}: ${reason.trim()}`,
+            channel: "IN_APP",
+            isRead: false,
+            createdAt: now,
+          },
+          ...prev.notifications,
+        ],
         auditLogs: [
           {
             id: `aud-${Date.now()}`,
@@ -1373,6 +1802,258 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     [commitSnapshot, currentUser]
   );
 
+  const adminToggleCryptoTicker = useCallback<
+    DemoPlatformContextValue["adminToggleCryptoTicker"]
+  >(
+    async (ticker) => {
+      if (!currentUser || currentUser.role !== "ADMIN") {
+        return { ok: false, error: "Administrator role required." };
+      }
+      const now = new Date().toISOString();
+      await commitSnapshot((prev) => {
+        const current = new Set(prev.disabledTickers ?? []);
+        const wasDisabled = current.has(ticker);
+        if (wasDisabled) current.delete(ticker);
+        else current.add(ticker);
+        return {
+          ...prev,
+          disabledTickers: [...current],
+          auditLogs: [
+            {
+              id: `aud-${Date.now()}`,
+              userId: currentUser.id,
+              actorEmail: currentUser.email,
+              actorRole: "ADMIN",
+              action: wasDisabled ? "ADMIN_CRYPTO_ENABLED" : "ADMIN_CRYPTO_PAUSED",
+              description: `Admin ${wasDisabled ? "enabled" : "paused"} cryptocurrency ${ticker}.`,
+              createdAt: now,
+            },
+            ...prev.auditLogs,
+          ],
+        };
+      });
+      return { ok: true };
+    },
+    [commitSnapshot, currentUser]
+  );
+
+  const adminToggleCryptoRoute = useCallback<
+    DemoPlatformContextValue["adminToggleCryptoRoute"]
+  >(
+    async (routeId) => {
+      if (!currentUser || currentUser.role !== "ADMIN") {
+        return { ok: false, error: "Administrator role required." };
+      }
+      const now = new Date().toISOString();
+      await commitSnapshot((prev) => {
+        const current = new Set(prev.disabledRouteIds ?? []);
+        const wasDisabled = current.has(routeId);
+        if (wasDisabled) current.delete(routeId);
+        else current.add(routeId);
+        return {
+          ...prev,
+          disabledRouteIds: [...current],
+          auditLogs: [
+            {
+              id: `aud-${Date.now()}`,
+              userId: currentUser.id,
+              actorEmail: currentUser.email,
+              actorRole: "ADMIN",
+              action: wasDisabled ? "ADMIN_NETWORK_ENABLED" : "ADMIN_NETWORK_PAUSED",
+              description: `Admin ${wasDisabled ? "enabled" : "paused"} network route ${routeId}.`,
+              createdAt: now,
+            },
+            ...prev.auditLogs,
+          ],
+        };
+      });
+      return { ok: true };
+    },
+    [commitSnapshot, currentUser]
+  );
+
+  const adminAddCryptoRoute = useCallback<
+    DemoPlatformContextValue["adminAddCryptoRoute"]
+  >(
+    async ({ tokenSymbol, networkId, address, minActivationUsd }) => {
+      if (!currentUser || currentUser.role !== "ADMIN") {
+        return { ok: false, error: "Administrator role required." };
+      }
+      if (!address.trim() || address.trim().length < 12) {
+        return { ok: false, error: "Enter a sandbox address of at least 12 characters." };
+      }
+      const asset = CRYPTO_ASSETS.find((a) => a.ticker === tokenSymbol);
+      const net = BLOCKCHAIN_NETWORKS[networkId];
+      if (!asset || !net) {
+        return { ok: false, error: "Invalid token or network selection." };
+      }
+      const now = new Date().toISOString();
+      const customRoute: CryptoPaymentRoute = {
+        id: `custom-${tokenSymbol.toLowerCase()}-${networkId}-${Date.now()}`,
+        tokenSymbol,
+        tokenName: asset.name,
+        networkId,
+        network: net.displayLabel,
+        standard: net.standard,
+        address: address.trim(),
+        label: `${asset.name} (${tokenSymbol}) · ${net.displayLabel} (CUSTOM SANDBOX)`,
+        minActivationUsd: Math.max(50, Number(minActivationUsd) || 250),
+        confirmationTime: net.confirmationNote,
+        isActive: true,
+      };
+      await commitSnapshot((prev) => ({
+        ...prev,
+        customCryptoRoutes: [customRoute, ...(prev.customCryptoRoutes ?? [])],
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: currentUser.id,
+            actorEmail: currentUser.email,
+            actorRole: "ADMIN",
+            action: "ADMIN_NETWORK_ROUTE_ADDED",
+            description: `Added custom sandbox route ${tokenSymbol} on ${net.displayLabel}.`,
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [commitSnapshot, currentUser]
+  );
+
+  const adminBroadcastNotification = useCallback<
+    DemoPlatformContextValue["adminBroadcastNotification"]
+  >(
+    async ({ targetUserId, title, body, channel }) => {
+      if (!currentUser || currentUser.role !== "ADMIN") {
+        return { ok: false, error: "Administrator role required." };
+      }
+      if (!title.trim() || !body.trim()) {
+        return { ok: false, error: "Notification title and message are required." };
+      }
+      const now = new Date().toISOString();
+      const targets =
+        targetUserId === "ALL"
+          ? snapshotRef.current.users.filter((u) => u.role === "USER")
+          : snapshotRef.current.users.filter((u) => u.id === targetUserId);
+      if (targets.length === 0) {
+        return { ok: false, error: "No matching recipient user found." };
+      }
+
+      const newItems: DemoNotificationRecord[] = targets.map((t, idx) => ({
+        id: `ntf-bcast-${Date.now()}-${idx}`,
+        userId: t.id,
+        title: title.trim(),
+        body: body.trim(),
+        channel,
+        isRead: false,
+        createdAt: now,
+      }));
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        notifications: [...newItems, ...prev.notifications],
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: currentUser.id,
+            actorEmail: currentUser.email,
+            actorRole: "ADMIN",
+            action: "ADMIN_NOTIFICATION_SENT",
+            description: `Sent "${title.trim()}" via ${channel} to ${
+              targetUserId === "ALL" ? `all ${targets.length} users` : targets[0].email
+            }.`,
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+
+      return { ok: true, data: { count: newItems.length } };
+    },
+    [commitSnapshot, currentUser]
+  );
+
+  const adminResolveSupportTicket = useCallback<
+    DemoPlatformContextValue["adminResolveSupportTicket"]
+  >(
+    async (ticketId) => {
+      if (!currentUser || currentUser.role !== "ADMIN") {
+        return { ok: false, error: "Administrator role required." };
+      }
+      const ticket = (snapshotRef.current.supportTickets ?? []).find(
+        (t) => t.id === ticketId
+      );
+      if (!ticket) return { ok: false, error: "Ticket not found." };
+      const now = new Date().toISOString();
+      await commitSnapshot((prev) => ({
+        ...prev,
+        supportTickets: (prev.supportTickets ?? []).map((t) =>
+          t.id === ticketId ? { ...t, status: "RESOLVED", resolvedAt: now } : t
+        ),
+        notifications: [
+          {
+            id: `ntf-${Date.now()}`,
+            userId: ticket.userId,
+            title: `Support Ticket Resolved (${ticket.reference})`,
+            body: `Your support inquiry "${ticket.subject}" has been marked Resolved by Admin.`,
+            channel: "IN_APP",
+            isRead: false,
+            createdAt: now,
+          },
+          ...prev.notifications,
+        ],
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: ticket.userId,
+            actorEmail: currentUser.email,
+            actorRole: "ADMIN",
+            action: "ADMIN_TICKET_RESOLVED",
+            description: `Resolved support ticket ${ticket.reference}.`,
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [commitSnapshot, currentUser]
+  );
+
+  const adminUpdatePlatformSettings = useCallback<
+    DemoPlatformContextValue["adminUpdatePlatformSettings"]
+  >(
+    async (partial) => {
+      if (!currentUser || currentUser.role !== "ADMIN") {
+        return { ok: false, error: "Administrator role required." };
+      }
+      const now = new Date().toISOString();
+      await commitSnapshot((prev) => ({
+        ...prev,
+        platformSettings: {
+          ...prev.platformSettings,
+          ...partial,
+        },
+        auditLogs: [
+          {
+            id: `aud-${Date.now()}`,
+            userId: currentUser.id,
+            actorEmail: currentUser.email,
+            actorRole: "ADMIN",
+            action: "ADMIN_SETTINGS_UPDATED",
+            description: "Updated Platform Settings in IndexedDB.",
+            createdAt: now,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [commitSnapshot, currentUser]
+  );
+
   const resetDemoDatabase = useCallback(async () => {
     const fresh = await demoRepository.resetToSeed();
     snapshotRef.current = fresh;
@@ -1384,6 +2065,9 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     displayCurrency,
     setDisplayCurrency,
     snapshot,
+    allPaymentRoutes,
+    activePaymentRoutes,
+    activeCryptoAssets,
     currentUser,
     currentProfile,
     currentWallet,
@@ -1391,6 +2075,8 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     currentTransactions,
     currentCryptoSubmissions,
     currentNotifications,
+    currentSupportTickets,
+    unreadNotificationCount,
     registerUser,
     verifyEmailToken,
     resendVerification,
@@ -1399,14 +2085,25 @@ export function PrototypeProvider({ children }: { children: React.ReactNode }) {
     requestPasswordReset,
     resetPasswordWithToken,
     updateProfile,
+    changeDemoPassword,
+    demoTopUpUsd,
     submitKycApplication,
     submitCryptoPayment,
     executeWalletTransfer,
+    markNotificationRead,
     markNotificationsRead,
+    submitSupportTicket,
+    adminCreateDemoUser,
     adminSetAccountStatus,
     adminReviewKyc,
     adminReviewCryptoActivation,
     adminAdjustUsdBalance,
+    adminToggleCryptoTicker,
+    adminToggleCryptoRoute,
+    adminAddCryptoRoute,
+    adminBroadcastNotification,
+    adminResolveSupportTicket,
+    adminUpdatePlatformSettings,
     resetDemoDatabase,
     activeUser: {
       walletId: currentWallet?.walletNumber ?? "WLT-USD-DEMO",

@@ -14,16 +14,35 @@ function canUseIndexedDb(): boolean {
   return typeof window !== "undefined" && typeof window.indexedDB !== "undefined";
 }
 
+function normalizeSnapshot(raw: Partial<DemoDatabaseSnapshot> | null): DemoDatabaseSnapshot | null {
+  if (!raw || !Array.isArray(raw.users) || raw.users.length === 0) {
+    return null;
+  }
+  const defaults = createInitialDemoSeed();
+  return {
+    ...defaults,
+    ...raw,
+    version: 2,
+    disabledTickers: Array.isArray(raw.disabledTickers) ? raw.disabledTickers : [],
+    disabledRouteIds: Array.isArray(raw.disabledRouteIds) ? raw.disabledRouteIds : [],
+    customCryptoRoutes: Array.isArray(raw.customCryptoRoutes) ? raw.customCryptoRoutes : [],
+    supportTickets: Array.isArray(raw.supportTickets)
+      ? raw.supportTickets
+      : defaults.supportTickets,
+    platformSettings: {
+      ...defaults.platformSettings,
+      ...(raw.platformSettings ?? {}),
+    },
+  };
+}
+
 function readLocalStorageBackup(): DemoDatabaseSnapshot | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(LS_BACKUP_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as DemoDatabaseSnapshot;
-    if (!parsed || !Array.isArray(parsed.users) || parsed.users.length === 0) {
-      return null;
-    }
-    return parsed;
+    const parsed = JSON.parse(raw) as Partial<DemoDatabaseSnapshot>;
+    return normalizeSnapshot(parsed);
   } catch {
     return null;
   }
@@ -61,8 +80,8 @@ async function readFromIndexedDb(): Promise<DemoDatabaseSnapshot | null> {
       const store = tx.objectStore(STORE_NAME);
       const getReq = store.get(RECORD_KEY);
       getReq.onsuccess = () => {
-        const val = getReq.result as DemoDatabaseSnapshot | undefined;
-        resolve(val && Array.isArray(val.users) && val.users.length > 0 ? val : null);
+        const val = getReq.result as Partial<DemoDatabaseSnapshot> | undefined;
+        resolve(normalizeSnapshot(val ?? null));
       };
       getReq.onerror = () => reject(getReq.error);
       tx.oncomplete = () => db.close();

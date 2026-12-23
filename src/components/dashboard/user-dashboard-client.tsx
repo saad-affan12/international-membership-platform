@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -11,11 +10,13 @@ import {
   CheckCheck,
   CheckCircle2,
   Clock,
+  Coins,
+  FileCheck2,
   MailCheck,
-  Save,
-  ShieldAlert,
+  PlusCircle,
+  Send,
   ShieldCheck,
-  UserCog,
+  UserCircle2,
 } from "lucide-react";
 import { PortalLayout } from "@/components/layout/portal-shell";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
+import { Modal, ModalContent } from "@/components/ui/modal";
 import { NoticeBanner } from "@/components/ui/alert";
 import { WalletBalanceChart } from "@/components/charts/wallet-charts";
 import {
@@ -40,7 +42,6 @@ import {
   VaultShieldGlyph,
 } from "@/components/ui/custom-icons";
 import { CurrencyFlagIcon, FlagIcon } from "@/components/ui/flag-icons";
-import { CountrySelect } from "@/components/ui/country-select";
 import { CryptoTokenIcon } from "@/components/ui/crypto-icons";
 import { useDemoPlatform } from "@/context/prototype-state";
 import type { DemoTransactionRecord } from "@/lib/repositories/demo-repository";
@@ -74,180 +75,34 @@ function isCreditType(
   );
 }
 
-function ProfileEditorForm({
-  initialFullName,
-  email,
-  initialPhone,
-  initialCountry,
-  initialDob,
-  initialAddress,
-  initialCity,
-  initialPostalCode,
-  onSave,
-}: {
-  initialFullName: string;
-  email: string;
-  initialPhone: string;
-  initialCountry: string;
-  initialDob: string;
-  initialAddress: string;
-  initialCity: string;
-  initialPostalCode: string;
-  onSave: (input: {
-    fullName: string;
-    phone: string;
-    country: string;
-    dateOfBirth: string | null;
-    address: string;
-    city: string;
-    postalCode: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-}) {
-  const [fullName, setFullName] = useState(initialFullName);
-  const [phone, setPhone] = useState(initialPhone);
-  const [country, setCountry] = useState(initialCountry);
-  const [dateOfBirth, setDateOfBirth] = useState(initialDob);
-  const [address, setAddress] = useState(initialAddress);
-  const [city, setCity] = useState(initialCity);
-  const [postalCode, setPostalCode] = useState(initialPostalCode);
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{
-    tone: "success" | "danger";
-    text: string;
-  } | null>(null);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setNotice(null);
-    const res = await onSave({
-      fullName,
-      phone,
-      country,
-      dateOfBirth: dateOfBirth || null,
-      address,
-      city,
-      postalCode,
-    });
-    setSaving(false);
-    if (!res.ok) {
-      setNotice({ tone: "danger", text: res.error ?? "Unable to save profile." });
-    } else {
-      setNotice({
-        tone: "success",
-        text: "Profile changes saved to IndexedDB! Reload browser anytime to verify persistence.",
-      });
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      {notice && <NoticeBanner tone={notice.tone}>{notice.text}</NoticeBanner>}
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="prof-name">Full Legal Name</Label>
-            <Input
-              id="prof-name"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="prof-email">Login Email</Label>
-            <Input
-              id="prof-email"
-              value={email}
-              disabled
-              className="bg-[#f8fafd] font-mono text-xs"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="prof-phone">International Phone</Label>
-            <Input
-              id="prof-phone"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="prof-country">Country / Jurisdiction</Label>
-            <CountrySelect id="prof-country" value={country} onChange={setCountry} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="prof-dob">Date of Birth</Label>
-            <Input
-              id="prof-dob"
-              type="date"
-              value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="prof-city">City</Label>
-            <Input
-              id="prof-city"
-              placeholder="Dubai"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="prof-addr">Street / Suite Address</Label>
-            <Input
-              id="prof-addr"
-              placeholder="Gate Village, DIFC"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="prof-postal">Postal / ZIP Code</Label>
-            <Input
-              id="prof-postal"
-              placeholder="506888"
-              value={postalCode}
-              onChange={(e) => setPostalCode(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end">
-          <Button type="submit" variant="accent" disabled={saving}>
-            <Save className="h-4 w-4" />
-            {saving ? "Saving..." : "Save Profile Changes"}
-          </Button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
 export function UserDashboardClient() {
-  const searchParams = useSearchParams();
-  const errorCode = searchParams.get("error");
-
   const {
     displayCurrency,
     setDisplayCurrency,
     currentUser,
-    currentProfile,
     currentWallet,
     currentKyc,
     currentTransactions,
     currentCryptoSubmissions,
     currentNotifications,
+    snapshot,
     resendVerification,
-    updateProfile,
+    markNotificationRead,
     markNotificationsRead,
+    demoTopUpUsd,
   } = useDemoPlatform();
 
   const [devVerifyLink, setDevVerifyLink] = useState<string | null>(null);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [sendingVerify, setSendingVerify] = useState(false);
+
+  // Interactive Demo Top-Up Modal
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [topUpAmount, setTopUpAmount] = useState("1000");
+  const [topUpNotice, setTopUpNotice] = useState<{
+    tone: "success" | "danger";
+    text: string;
+  } | null>(null);
 
   if (!currentUser || !currentWallet) {
     return null;
@@ -275,30 +130,41 @@ export function UserDashboardClient() {
     }
   }
 
+  async function handleDemoTopUp(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await demoTopUpUsd({
+      amountUsd: Number(topUpAmount),
+      sourceLabel: "Dashboard Demo Treasury Faucet",
+    });
+    setTopUpOpen(false);
+    if (!res.ok) {
+      setTopUpNotice({
+        tone: "danger",
+        text: res.error ?? "Unable to simulate deposit.",
+      });
+    } else {
+      setTopUpNotice({
+        tone: "success",
+        text: `Demo funding settled! Reference ${res.data?.reference} added to your IndexedDB wallet.`,
+      });
+    }
+  }
+
   return (
     <PortalLayout
       title={`Welcome back, ${currentUser.fullName}`}
-      subtitle="Zero-config IndexedDB demo dashboard — simulated USD balance, display equivalents, KYC status, profile editor, and transaction history."
+      subtitle="Your personal USD treasury overview, interactive demo funding, compliance status, and recent transactions."
     >
-      {errorCode === "admin_required" && (
-        <NoticeBanner
-          tone="danger"
-          title="Administrator Role Required (Demo RBAC)"
-          icon={<ShieldAlert className="h-5 w-5 text-rose-700" />}
-        >
-          Access to <code className="font-mono">/admin</code> was blocked because your current demo account role is{" "}
-          <strong>USER</strong>. Logout and sign in with <code className="font-mono">admin@demo.com</code> to demonstrate admin controls.
-        </NoticeBanner>
+      {topUpNotice && (
+        <NoticeBanner tone={topUpNotice.tone}>{topUpNotice.text}</NoticeBanner>
       )}
 
       {!currentUser.emailVerified && (
-        <NoticeBanner
-          tone="warning"
-          title="Simulated Email Verification Pending"
-        >
+        <NoticeBanner tone="warning" title="Email Verification Recommended">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span>
-              Your demo account (<strong className="font-semibold">{currentUser.email}</strong>) has not triggered simulated email verification yet.
+              Complete simulated email verification for{" "}
+              <strong className="font-semibold">{currentUser.email}</strong>.
             </span>
             <Button
               type="button"
@@ -326,6 +192,88 @@ export function UserDashboardClient() {
         </NoticeBanner>
       )}
 
+      {/* Interactive Customer Quick Actions */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setTopUpOpen(true)}
+          className="h-auto py-3 px-4 justify-start gap-3 bg-white hover:border-[#0066ff]"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0066ff]">
+            <PlusCircle className="h-4.5 w-4.5" />
+          </span>
+          <span className="text-left">
+            <span className="block text-xs font-bold text-[#0a2540]">
+              Add Demo Funds
+            </span>
+            <span className="block text-[11px] text-[#64748b]">
+              Instant USD faucet
+            </span>
+          </span>
+        </Button>
+
+        <Button
+          asChild
+          variant="outline"
+          className="h-auto py-3 px-4 justify-start gap-3 bg-white hover:border-[#0066ff]"
+        >
+          <Link href="/send">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0066ff]">
+              <Send className="h-4.5 w-4.5" />
+            </span>
+            <span className="text-left">
+              <span className="block text-xs font-bold text-[#0a2540]">
+                Send Money
+              </span>
+              <span className="block text-[11px] text-[#64748b]">
+                Internal USD transfer
+              </span>
+            </span>
+          </Link>
+        </Button>
+
+        <Button
+          asChild
+          variant="outline"
+          className="h-auto py-3 px-4 justify-start gap-3 bg-white hover:border-[#0066ff]"
+        >
+          <Link href="/crypto">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0066ff]">
+              <Coins className="h-4.5 w-4.5" />
+            </span>
+            <span className="text-left">
+              <span className="block text-xs font-bold text-[#0a2540]">
+                Cryptocurrency
+              </span>
+              <span className="block text-[11px] text-[#64748b]">
+                20 assets &amp; QR checkout
+              </span>
+            </span>
+          </Link>
+        </Button>
+
+        <Button
+          asChild
+          variant="outline"
+          className="h-auto py-3 px-4 justify-start gap-3 bg-white hover:border-[#0066ff]"
+        >
+          <Link href="/kyc">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0066ff]">
+              <FileCheck2 className="h-4.5 w-4.5" />
+            </span>
+            <span className="text-left">
+              <span className="block text-xs font-bold text-[#0a2540]">
+                Verify Account
+              </span>
+              <span className="block text-[11px] text-[#64748b]">
+                KYC: {kycStatus.replace(/_/g, " ")}
+              </span>
+            </span>
+          </Link>
+        </Button>
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Midnight Navy Treasury Card */}
         <MotionFadeIn className="lg:col-span-7">
@@ -352,8 +300,8 @@ export function UserDashboardClient() {
                   </div>
                 </div>
                 <Button asChild variant="accent" size="sm">
-                  <Link href="/wallet">
-                    Transfer USD
+                  <Link href="/send">
+                    Send Money
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </Button>
@@ -422,14 +370,12 @@ export function UserDashboardClient() {
           </div>
         </MotionFadeIn>
 
-        {/* Verification & Account Details */}
+        {/* Account Standing & Identity Summary */}
         <MotionFadeIn delay={0.08} className="lg:col-span-5">
           <Card className="h-full flex flex-col justify-between">
             <CardHeader className="border-b border-[#e2e8f0]">
-              <CardTitle>Account Standing &amp; Compliance</CardTitle>
-              <CardDescription>
-                Live IndexedDB state for {currentUser.email}
-              </CardDescription>
+              <CardTitle>Account Standing &amp; Identity</CardTitle>
+              <CardDescription>{currentUser.email}</CardDescription>
             </CardHeader>
             <CardContent className="pt-5 space-y-3 text-sm flex-1 flex flex-col justify-between">
               <div className="space-y-2.5">
@@ -482,7 +428,7 @@ export function UserDashboardClient() {
                   <div className="flex items-center justify-between rounded-xl border border-[#e2e8f0] bg-[#f8fafd] px-4 py-2.5">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-[#425466]">
                       <CryptoTokenIcon symbol={latestCrypto.tokenSymbol} className="h-4 w-4" />
-                      Latest Crypto Activation
+                      Crypto Activation
                     </span>
                     <Badge
                       variant={
@@ -519,25 +465,33 @@ export function UserDashboardClient() {
                 )}
               </div>
 
-              <Button asChild variant="outline" className="w-full mt-2">
-                <Link href="/kyc">
-                  Submit KYC &amp; Browse 20 Crypto Options
-                  <ArrowUpRight className="h-4 w-4" />
-                </Link>
-              </Button>
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/profile">
+                    <UserCircle2 className="h-3.5 w-3.5" />
+                    My Profile
+                  </Link>
+                </Button>
+                <Button asChild variant="accent" size="sm">
+                  <Link href="/kyc">
+                    KYC Verification
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </MotionFadeIn>
       </div>
 
-      {/* Chart & Notifications */}
+      {/* Chart & Interactive Notifications */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>USD Wallet Activity Trend (Demo)</CardTitle>
               <CardDescription>
-                Simulated progression anchored to your live IndexedDB demo balance.
+                Live simulated trajectory anchored to your current balance.
               </CardDescription>
             </div>
             <DoubleEntryGlyph className="h-5 w-5 text-[#0066ff]" />
@@ -552,10 +506,10 @@ export function UserDashboardClient() {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-[#0066ff]" />
-                Account Notifications
+                Recent Notifications
               </CardTitle>
               <CardDescription>
-                Real-time demo updates triggered by registrations, transfers &amp; admin decisions.
+                Click any alert to mark read or view all.
               </CardDescription>
             </div>
             <Button
@@ -565,146 +519,159 @@ export function UserDashboardClient() {
               onClick={() => void markNotificationsRead()}
             >
               <CheckCheck className="h-4 w-4" />
-              Mark read
+              All read
             </Button>
           </CardHeader>
           <CardContent className="space-y-3">
-            {currentNotifications.length === 0 ? (
-              <p className="text-xs text-[#64748b]">No notifications yet.</p>
-            ) : (
-              currentNotifications.slice(0, 4).map((n) => (
-                <div
-                  key={n.id}
-                  className={`rounded-xl border p-3.5 text-xs space-y-1 transition-colors ${
-                    n.isRead
-                      ? "border-[#e2e8f0] bg-white"
-                      : "border-[#bfdbfe] bg-[#eff6ff]/70"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[#0a2540]">{n.title}</span>
-                    <Badge variant="neutral" className="text-[10px] uppercase">
-                      {n.channel.replace(/_/g, " ")}
-                    </Badge>
-                  </div>
-                  <p className="text-[#425466] leading-relaxed">{n.body}</p>
+            {currentNotifications.slice(0, 3).map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => void markNotificationRead(n.id)}
+                className={`w-full text-left rounded-xl border p-3.5 text-xs space-y-1 transition-colors cursor-pointer ${
+                  n.isRead
+                    ? "border-[#e2e8f0] bg-white"
+                    : "border-[#bfdbfe] bg-[#eff6ff]/70"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#0a2540]">{n.title}</span>
+                  <Badge variant={n.isRead ? "neutral" : "blue"} className="text-[10px]">
+                    {n.isRead ? "Read" : "New"}
+                  </Badge>
                 </div>
-              ))
-            )}
+                <p className="text-[#425466] leading-relaxed">{n.body}</p>
+              </button>
+            ))}
+            <Button asChild variant="outline" size="sm" className="w-full">
+              <Link href="/notifications">View All Notifications</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
-
-      {/* Personal Information & Profile Management (IndexedDB Persisted) */}
-      <Card>
-        <CardHeader className="border-b border-[#e2e8f0]">
-          <CardTitle className="flex items-center gap-2">
-            <UserCog className="h-5 w-5 text-[#0066ff]" />
-            Personal Information &amp; Profile Settings
-          </CardTitle>
-          <CardDescription>
-            Changes persist locally in browser IndexedDB across reloads and appear immediately in the Admin Profile Inspector.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-5">
-          <ProfileEditorForm
-            key={`${currentUser.id}-${currentProfile?.updatedAt ?? currentUser.updatedAt}`}
-            initialFullName={currentUser.fullName}
-            email={currentUser.email}
-            initialPhone={currentUser.phone}
-            initialCountry={currentProfile?.country || currentUser.country || "AE"}
-            initialDob={currentProfile?.dateOfBirth ? currentProfile.dateOfBirth.slice(0, 10) : ""}
-            initialAddress={currentProfile?.address ?? ""}
-            initialCity={currentProfile?.city ?? ""}
-            initialPostalCode={currentProfile?.postalCode ?? ""}
-            onSave={updateProfile}
-          />
-        </CardContent>
-      </Card>
 
       {/* Recent Transactions */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between border-b border-[#e2e8f0]">
           <div>
-            <CardTitle>Recent Demo Transactions (Double-Entry Ledger)</CardTitle>
+            <CardTitle>Recent Transactions (Demo Ledger)</CardTitle>
             <CardDescription>
-              Simulated USD entries belonging to your account with live {displayCurrency} display equivalents.
+              Settled in USD with live {displayCurrency} display equivalents.
             </CardDescription>
           </div>
           <Button asChild size="sm" variant="outline">
-            <Link href="/wallet">Open Full Wallet</Link>
+            <Link href="/transactions">Full Transaction History</Link>
           </Button>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            {currentTransactions.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#64748b]">
-                No demo transactions recorded yet. Visit Wallet to send a simulated transfer.
-              </div>
-            ) : (
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#e2e8f0] bg-[#f8fafd] text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
-                  <tr>
-                    <th className="px-5 py-3">Reference</th>
-                    <th className="px-5 py-3">Type</th>
-                    <th className="px-5 py-3">Description</th>
-                    <th className="px-5 py-3 text-right">Amount (USD)</th>
-                    <th className="px-5 py-3 text-right">Display ({displayCurrency})</th>
-                    <th className="px-5 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e2e8f0]">
-                  {currentTransactions.slice(0, 10).map((t) => {
-                    const credit = isCreditType(t.transactionType, t.amount);
-                    return (
-                      <tr key={t.id} className="hover:bg-[#f8fafd]">
-                        <td className="px-5 py-3.5">
-                          <p className="font-mono text-xs font-semibold text-[#0a2540]">
-                            {t.reference}
-                          </p>
-                          <p className="text-[11px] text-[#64748b]">
-                            {new Date(t.createdAt).toLocaleDateString()}
-                          </p>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <Badge variant="neutral">
-                            {t.transactionType.replace(/_/g, " ")}
-                          </Badge>
-                        </td>
-                        <td className="px-5 py-3.5 text-xs text-[#425466]">
-                          {t.description}
-                        </td>
-                        <td
-                          className={`px-5 py-3.5 text-right font-mono font-semibold tabular-nums ${
-                            credit ? "text-emerald-700" : "text-[#0a2540]"
-                          }`}
-                        >
-                          {credit ? "+" : "-"}
-                          {formatMoney(Math.abs(t.amount), "USD")}
-                        </td>
-                        <td className="px-5 py-3.5 text-right font-mono text-xs text-[#64748b] tabular-nums">
-                          ≈{" "}
-                          {formatMoney(
-                            convertUsdToDisplay(Math.abs(t.amount), displayCurrency),
-                            displayCurrency
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <Badge variant="success">{t.status}</Badge>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[#e2e8f0] bg-[#f8fafd] text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
+                <tr>
+                  <th className="px-5 py-3">Reference</th>
+                  <th className="px-5 py-3">Type</th>
+                  <th className="px-5 py-3">Description</th>
+                  <th className="px-5 py-3 text-right">Amount (USD)</th>
+                  <th className="px-5 py-3 text-right">Display ({displayCurrency})</th>
+                  <th className="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e2e8f0]">
+                {currentTransactions.slice(0, 6).map((t) => {
+                  const credit = isCreditType(t.transactionType, t.amount);
+                  return (
+                    <tr key={t.id} className="hover:bg-[#f8fafd]">
+                      <td className="px-5 py-3.5">
+                        <p className="font-mono text-xs font-semibold text-[#0a2540]">
+                          {t.reference}
+                        </p>
+                        <p className="text-[11px] text-[#64748b]">
+                          {new Date(t.createdAt).toLocaleDateString()}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <Badge variant="neutral">
+                          {t.transactionType.replace(/_/g, " ")}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-[#425466]">
+                        {t.description}
+                      </td>
+                      <td
+                        className={`px-5 py-3.5 text-right font-mono font-semibold tabular-nums ${
+                          credit ? "text-emerald-700" : "text-[#0a2540]"
+                        }`}
+                      >
+                        {credit ? "+" : "-"}
+                        {formatMoney(Math.abs(t.amount), "USD")}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono text-xs text-[#64748b] tabular-nums">
+                        ≈{" "}
+                        {formatMoney(
+                          convertUsdToDisplay(Math.abs(t.amount), displayCurrency),
+                          displayCurrency
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <Badge variant="success">{t.status}</Badge>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </CardContent>
       </Card>
 
-      <NoticeBanner tone="neutral">
-        Zero-Config Demo Mode: All balances, profile details, KYC statuses, and transactions shown here are stored locally in browser IndexedDB for interactive demonstration only.
-      </NoticeBanner>
+      {/* Instant Demo Top-Up Modal */}
+      <Modal open={topUpOpen} onOpenChange={setTopUpOpen}>
+        <ModalContent
+          title="Add Simulated Demo Funds (USD)"
+          description={`Simulate an instant USD deposit up to $${snapshot.platformSettings.demoTopUpLimitUsd.toLocaleString()} USD into your demo wallet.`}
+        >
+          <form onSubmit={handleDemoTopUp} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="dash-topup">Amount (USD)</Label>
+              <Input
+                id="dash-topup"
+                type="number"
+                min="10"
+                max={snapshot.platformSettings.demoTopUpLimitUsd}
+                step="10"
+                required
+                value={topUpAmount}
+                onChange={(e) => setTopUpAmount(e.target.value)}
+                className="font-mono"
+              />
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[250, 500, 1000, 2500].map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setTopUpAmount(String(val))}
+                    className="rounded-lg border border-[#e2e8f0] bg-[#f8fafd] px-2.5 py-1 font-mono text-xs font-semibold text-[#0a2540] hover:border-[#0066ff] cursor-pointer"
+                  >
+                    +${val}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setTopUpOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="accent">
+                Credit Demo USD
+              </Button>
+            </div>
+          </form>
+        </ModalContent>
+      </Modal>
     </PortalLayout>
   );
 }

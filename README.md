@@ -6,7 +6,7 @@ You do **not** need to install PostgreSQL, configure `.env` secrets, set up emai
 
 > **Important Demo & Security Notice:**
 > - All balances, transactions, cryptocurrency prices, QR codes, and payment references are **simulated DEMO data**.
-> - Authentication and role checks (`USER` vs `ADMIN`) run against browser **IndexedDB** (`vaultline_demo_db` with automatic `localStorage` backup) strictly for demonstration purposes—browser storage is never treated as production security.
+> - Client-side authentication, session cookies/markers, and strict role-based UI routing (`USER` vs `ADMIN`) run against browser **IndexedDB** (`vaultline_demo_db` with automatic `localStorage` backup) strictly for demonstration purposes — browser storage is never treated as production security.
 > - Storage is abstracted behind `IDemoRepository` ([src/lib/repositories/demo-repository.ts](file:///d:/Projects/UAE/international-membership-platform/src/lib/repositories/demo-repository.ts)) alongside a ready-to-swap PostgreSQL/Prisma schema in `prisma/` when migrating toward production.
 
 ---
@@ -27,43 +27,63 @@ You do **not** need to install PostgreSQL, configure `.env` secrets, set up emai
 
 On first launch, browser IndexedDB initializes automatically with these demonstration accounts:
 
-| Role | Email | Password | Portal |
+| Role | Email | Password | Portal Redirect |
 | :--- | :--- | :--- | :--- |
-| **Administrator** | `admin@demo.com` | `AdminDemo@123` | `/admin` (Users, KYC, Crypto Hashes, Transactions, Stats) |
-| **Standard User** | `user@demo.com` | `UserDemo@123` | `/dashboard` (USD Balance, Profile, Wallet, KYC & 20 Cryptos) |
+| **Administrator** | `admin@demo.com` | `AdminDemo@123` | `/admin` (Dark Navy Admin Governance Suite) |
+| **Standard User** | `user@demo.com` | `UserDemo@123` | `/dashboard` (Clean Fintech Customer Portal) |
 
-You can also register **brand-new accounts** via `/register`, or click **Reset Demo Data** on `/login` or `/admin` anytime to start a clean client presentation.
+You can also register **brand-new accounts** via `/register`, or click **Reset Demo Data** on `/login` or `/admin/settings` anytime to start a clean client presentation.
 
 ---
 
-## 3. All 7+ Functional Pages
+## 3. Strict Role-Based Navigation & Route Architecture
 
-- **`/` (Home):** Premium fintech landing showcase + interactive **20-Asset Cryptocurrency Selector**, sample DEMO QR code checkout, and **8 Wallet Providers** showcase (**MetaMask**, **Trust Wallet**, **Binance Wallet**, **Coinbase Wallet**, **Phantom**, **Ledger**, **Trezor**, **Exodus**).
-- **`/register`:** Full registration with country flags, dial code selector, strong password indicator, duplicate email check, and optional simulated email verification link.
-- **`/login` (`/forgot-password`, `/reset-password`, `/verify-email`):** IndexedDB demo login, one-click Admin/User demo sign-in buttons, role redirects, password reset simulation, and error feedback.
-- **`/dashboard`:** Protected user dashboard with demo USD wallet balance, display-only conversion (`AED`, `SAR`, `QAR`, `INR`, `PKR`), verification status badges, notifications, balance trend chart, transaction history, and persistent profile editor.
-- **`/wallet`:** Protected USD wallet with internal double-entry demo transfers (prevents negative balances and duplicate transfers) persisted directly to IndexedDB.
-- **`/kyc`:** Protected demo KYC submission (`Passport`, `Emirates ID`, `National ID` + document names) + full **20-Cryptocurrency Simulated Payment Interface** with network separation (`USDT TRC-20` vs `ERC-20` vs `BEP-20`), sample QR codes, and transaction reference submission.
-- **`/admin`:** Protected Administrator Governance Console (`ADMIN` role only; `USER` accounts are blocked back to `/dashboard`): search/filter users, inspect full user profiles, approve/reject KYC applications with reasons, approve/reject crypto payment references, activate/suspend accounts, adjust demo USD balances, inspect transactions, audit logs, and platform statistics.
+Public pages (`/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/support`) expose **zero** administrative links or controls to visitors or standard users. Route access is enforced via `DemoRouteGuard`:
+
+### Standard User Portal (`USER` Role Only — Light Fintech Layout)
+1. **`/dashboard`** — User Dashboard (USD balance, 5 display currencies `AED / SAR / QAR / INR / PKR`, instant demo USD top-up faucet, trend chart, recent ledger)
+2. **`/wallet`** — My Wallet (USD primary account, display conversion table, internal wallet directory & account lookup)
+3. **`/send`** — Send Money (double-entry USD transfer with recipient directory picker, quick amounts, memo, duplicate protection & confirmation receipt)
+4. **`/transactions`** — Transaction History (type/status filters, search, CSV export, interactive receipt modal)
+5. **`/crypto`** — Cryptocurrency (20 official cryptocurrencies, separated blockchain networks, 8 wallet brands, sample DEMO QR codes & manual hash submission)
+6. **`/kyc`** — Account Verification (KYC) (interactive identity application + crypto payment activation instructions & tracking)
+7. **`/profile`** — My Profile (editable personal address, city, postal code, country & password change flow)
+8. **`/notifications`** — Notifications (live filter by status, mark single read / mark all read)
+9. **`/support`** — Help & Support (interactive ticket composer, live status tracking & FAQ answers)
+10. **Logout** — Clears active session and blocks protected re-entry (`-> /login`)
+
+### Administrator Portal (`ADMIN` Role Only — Dedicated Dark Navy Governance Suite)
+1. **`/admin`** — Admin Overview (KPIs, country distribution, live queues, instant action shortcuts)
+2. **`/admin/users`** — User Management (create demo user, search/filter, inspect profile drawer, activate/suspend)
+3. **`/admin/kyc`** — KYC Management (inspect submitted ID metadata, approve & activate, or reject with reason)
+4. **`/admin/activations`** — Account Activation (review crypto TX hashes, approve/reject payments, activate accounts)
+5. **`/admin/wallets`** — Wallet Management (monitor balances, execute credited/debited USD adjustments with audit trail)
+6. **`/admin/transactions`** — Transaction Management (inspect, search, filter, and export full platform ledger CSV)
+7. **`/admin/cryptocurrencies`** — Cryptocurrency Management (enable/disable any of the 20 assets for checkout)
+8. **`/admin/networks`** — Supported Networks (toggle blockchain routes, inspect wallet addresses & add custom sandbox routes)
+9. **`/admin/notifications`** — Notifications Management (broadcast targeted or platform-wide demo notices + resolve user support tickets)
+10. **`/admin/audit-logs`** — Audit Logs (filterable security & operational governance trail)
+11. **`/admin/settings`** — Platform Settings (maintenance banner, auto-approve toggles, demo conversion rate controls, full IndexedDB reset)
+12. **Logout** — Ends admin session and locks protected routes (`-> /login`)
+
+### Access Control Screen
+- **`/access-denied`** — `403 — Access Denied` screen shown immediately if a logged-in `USER` attempts to visit any `/admin` or `/admin/*` URL directly.
+- Unauthenticated visitors visiting protected pages redirect to `/login?next=<target>`.
 
 ---
 
 ## 4. Complete Client Demo & Persistence Test Checklist
 
-Follow this sequence to verify every Stage 2 requirement end-to-end:
+Follow this sequence to verify every Stage 2 & RBAC requirement end-to-end:
 
-1. **Open Website:** Launch `http://localhost:3006/` — inspect the Home page, currency converter, and 20-cryptocurrency interactive payment panel + 8 supported wallets.
+1. **Open Website:** Launch `http://localhost:3006/` — inspect the Home page, currency converter, interactive 20-crypto selector & 8 supported wallets. Notice **zero** `/admin` links appear on public pages.
 2. **Register New User:** Go to `/register` -> create a brand-new user account (with strong password and Terms checked).
-3. **Log In & Access Dashboard:** Sign in on `/login` with the new account -> inspect starter `$250.00 USD` demo balance, `PENDING_VERIFICATION` standing, and currency switcher (`AED`, `SAR`, `QAR`, `INR`, `PKR`).
-4. **Update Profile:** Edit City, Address, and Postal Code on `/dashboard` -> click **Save Profile Changes**.
-5. **Submit Demo KYC & Crypto Activation:** Go to `/kyc` -> submit KYC document info, then select any of the 20 cryptocurrencies (e.g., Tether `USDT` on `TRON (TRC-20)`), click **Generate Demo Hash**, and click **Submit for Verification (DEMO)**.
-6. **Log Out & Test RBAC:** Sign in as `user@demo.com` (`USER`) and try opening `/admin` -> blocked to `/dashboard?error=admin_required`. Then click **Logout**.
-7. **Admin Review & Approval:** Sign in with **`admin@demo.com` / `AdminDemo@123`** -> open `/admin`:
-   - Search for the newly registered user -> click **Profile** to inspect their saved City/Address.
-   - Open **KYC Queue** -> click **Approve KYC & Activate** (or test **Reject with Reason**).
-   - Open **Crypto & Wallets** -> approve their submitted crypto payment reference.
-   - Inspect **Transactions**, KPI stats, and **Audit Logs**.
-8. **Verify User Status & Browser Refresh Persistence:** Logout, log back in as the newly registered user -> confirm Account Status is **`ACTIVE`** and KYC Status is **`APPROVED`** -> **press `F5` (hard browser refresh)** -> confirm all demo records, profile edits, transactions, and approvals remain persisted!
+3. **Log In as Normal User:** Sign in on `/login` (`user@demo.com` / `UserDemo@123` or your new user) -> redirects to `/dashboard`. Confirm sidebar shows ONLY the 10 user navigation items (no Admin links).
+4. **Verify Role Route Block:** While signed in as `USER`, manually navigate to `http://localhost:3006/admin` -> confirm redirect to `/access-denied`.
+5. **Interactive User Flow:** Top up demo USD on `/dashboard`, update address on `/profile`, send a demo transfer on `/send`, submit KYC + choose a crypto route & generate a demo TX hash on `/kyc`, open a ticket on `/support`.
+6. **Log Out & Verify Re-entry Guard:** Click **Logout** -> confirm protected pages (`/dashboard`, `/wallet`, `/admin`) redirect to `/login`.
+7. **Log In as Admin & Manage Platform:** Sign in with **`admin@demo.com` / `AdminDemo@123`** -> redirects to `/admin`. Confirm the complete dark navy 12-item Admin navigation appears. Review the user in `/admin/users`, approve KYC in `/admin/kyc`, approve TX hash in `/admin/activations`, inspect `/admin/audit-logs`, toggle assets in `/admin/cryptocurrencies`, and test `/admin/settings`.
+8. **Verify Persistence on Refresh:** Log back in as your user -> confirm updated status (`ACTIVE` / `APPROVED`) and **press `F5` (hard browser refresh)** -> confirm all demo records stay saved in IndexedDB.
 
 ---
 

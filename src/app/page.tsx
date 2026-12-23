@@ -207,7 +207,7 @@ export default function HomePage() {
                 All Demo Modules Ready Now
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0a2540]">
-                Inspect the interactive Dashboard, Wallet, KYC, and Admin Console
+                Explore the interactive User Dashboard, USD Wallet, 20 Cryptos &amp; KYC Portal
               </h2>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
@@ -215,7 +215,7 @@ export default function HomePage() {
                 <Link href="/register">Start Registration</Link>
               </Button>
               <Button asChild size="lg" variant="outline">
-                <Link href="/admin">Inspect Admin Console</Link>
+                <Link href="/login">Sign In to Demo</Link>
               </Button>
             </div>
           </div>
